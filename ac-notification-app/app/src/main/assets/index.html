@@ -354,6 +354,175 @@
                         opacity 0.35s ease,
                         transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
         }
+
+        /* ============ WINTER MODE ============ */
+        /* Registered so the accent and glows fade between summer and winter instead of snapping */
+        @property --secondary { syntax: '<color>'; inherits: true; initial-value: #5de6ff; }
+        @property --secondary-glow { syntax: '<color>'; inherits: true; initial-value: rgba(93, 230, 255, 0.16); }
+        @property --primary-glow { syntax: '<color>'; inherits: true; initial-value: rgba(190, 198, 224, 0.08); }
+        /* theme-ready is added after the first state arrives, so a restart opens straight in the saved look */
+        html.theme-ready {
+            transition: --secondary 0.9s ease, --secondary-glow 0.9s ease, --primary-glow 0.9s ease;
+        }
+
+        /* Frost on the glass */
+        html.winter .liquid-glass-card {
+            border-color: rgba(200, 232, 255, 0.2) !important;
+            box-shadow:
+                inset 0 1px 1px 0 rgba(225, 242, 255, 0.35),
+                inset 0 -22px 32px -26px rgba(169, 220, 255, 0.22) !important;
+        }
+        html.winter .liquid-glass-nav {
+            border-color: rgba(169, 220, 255, 0.35) !important;
+        }
+
+        /* Snowfall, behind the cards */
+        #winter-snow {
+            opacity: 0;
+            transition: opacity 1.4s ease;
+        }
+        html.winter #winter-snow { opacity: 1; }
+        html:not(.theme-ready) #winter-snow,
+        html:not(.theme-ready) #hearth-glow,
+        html:not(.theme-ready) #hearth-embers { transition: none; }
+        .snowflake {
+            position: absolute;
+            top: -12px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.9);
+            box-shadow: 0 0 6px rgba(200, 232, 255, 0.6);
+            animation: snow-fall linear infinite;
+            animation-play-state: paused;
+            will-change: transform;
+        }
+        html.winter .snowflake { animation-play-state: running; }
+        @keyframes snow-fall {
+            0% { transform: translate3d(0, -5vh, 0); }
+            50% { transform: translate3d(calc(var(--drift) * -0.5), 50vh, 0); }
+            100% { transform: translate3d(var(--drift), 108vh, 0); }
+        }
+
+        /* Hearth: a warm, flickering fireplace glow while the AC is heating */
+        #hearth-glow {
+            background:
+                radial-gradient(ellipse 75% 55% at 50% 100%, rgba(255, 138, 61, 0.30) 0%, rgba(255, 94, 58, 0.12) 45%, transparent 75%),
+                radial-gradient(ellipse 40% 30% at 50% 100%, rgba(255, 196, 110, 0.22) 0%, transparent 70%);
+            transform-origin: 50% 100%;
+            opacity: 0;
+            transition: opacity 1.6s ease;
+        }
+        html.hearth-lit #hearth-glow {
+            opacity: 1;
+            animation: hearth-flicker 3.4s ease-in-out infinite;
+        }
+        @keyframes hearth-flicker {
+            0%, 100% { transform: scaleY(1); filter: brightness(1); }
+            18% { transform: scaleY(1.05); filter: brightness(1.18); }
+            37% { transform: scaleY(0.97); filter: brightness(0.9); }
+            58% { transform: scaleY(1.03); filter: brightness(1.12); }
+            79% { transform: scaleY(0.99); filter: brightness(0.96); }
+        }
+        #hearth-embers {
+            opacity: 0;
+            transition: opacity 1.6s ease;
+        }
+        html.hearth-lit #hearth-embers { opacity: 1; }
+        .ember {
+            position: absolute;
+            bottom: -8px;
+            border-radius: 50%;
+            background: #ffb26b;
+            box-shadow: 0 0 8px 2px rgba(255, 138, 61, 0.7);
+            animation: ember-rise ease-out infinite;
+            animation-play-state: paused;
+            will-change: transform, opacity;
+        }
+        html.hearth-lit .ember { animation-play-state: running; }
+        @keyframes ember-rise {
+            0% { transform: translate3d(0, 0, 0) scale(1); opacity: 0; }
+            12% { opacity: 1; }
+            100% { transform: translate3d(var(--drift), -38vh, 0) scale(0.3); opacity: 0; }
+        }
+
+        /* Logo halo flickers like a fire while heating */
+        .ember-aura {
+            animation: ember-aura 2.6s ease-in-out infinite;
+        }
+        @keyframes ember-aura {
+            0%, 100% { opacity: 0.75; transform: scale(1); }
+            30% { opacity: 1; transform: scale(1.12); }
+            55% { opacity: 0.65; transform: scale(0.96); }
+            80% { opacity: 0.95; transform: scale(1.06); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .snowflake, .ember { display: none; }
+            html.hearth-lit #hearth-glow, .ember-aura { animation: none; }
+        }
+
+        /* Winter Mode switches */
+        .winter-switch {
+            position: relative;
+            width: 46px;
+            height: 26px;
+            flex-shrink: 0;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            transition: background 0.4s ease, border-color 0.4s ease;
+        }
+        .winter-switch .knob {
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #cfd8e6;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+            transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), background 0.4s ease;
+        }
+        .winter-switch[aria-checked="true"] {
+            background: rgba(169, 220, 255, 0.3);
+            border-color: rgba(169, 220, 255, 0.6);
+        }
+        .winter-switch[aria-checked="true"] .knob {
+            transform: translateX(20px);
+            background: #ffffff;
+        }
+        .winter-switch.mini { width: 36px; height: 20px; }
+        .winter-switch.mini .knob { width: 14px; height: 14px; }
+        .winter-switch.mini[aria-checked="true"] .knob { transform: translateX(16px); }
+
+        #winter-options {
+            display: grid;
+            grid-template-rows: 0fr;
+            opacity: 0;
+            transition: grid-template-rows 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease;
+        }
+        #winter-options.open {
+            grid-template-rows: 1fr;
+            opacity: 1;
+        }
+        #winter-options > div { overflow: hidden; min-height: 0; }
+
+        .winter-choice {
+            border-radius: 18px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            background: rgba(255, 255, 255, 0.03);
+            transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .winter-choice:active { transform: scale(0.97); }
+        .winter-choice.selected-heat {
+            background: rgba(255, 154, 77, 0.13);
+            border-color: rgba(255, 154, 77, 0.45);
+            box-shadow: 0 0 18px rgba(255, 138, 61, 0.12);
+        }
+        .winter-choice.selected-silent {
+            background: rgba(169, 220, 255, 0.12);
+            border-color: rgba(169, 220, 255, 0.45);
+            box-shadow: 0 0 18px rgba(169, 220, 255, 0.1);
+        }
     </style>
     <style>
         .tab-content {
@@ -417,6 +586,11 @@
     <div class="absolute -top-[15%] -left-[15%] w-[55%] h-[55%] rounded-full bg-gradient-to-br from-secondary/12 to-primary/8 blur-[120px] animate-nebula"></div>
     <div class="absolute -bottom-[15%] -right-[15%] w-[55%] h-[55%] rounded-full bg-gradient-to-br from-secondary/8 to-primary/12 blur-[120px] animate-nebula" style="animation-delay: -5s;"></div>
 </div>
+
+<!-- Winter Mode ambience: snowfall, and a fireplace glow with rising embers while heating -->
+<div id="winter-snow" class="fixed inset-0 overflow-hidden pointer-events-none z-[1]" aria-hidden="true"></div>
+<div id="hearth-glow" class="fixed inset-x-0 bottom-0 h-[45vh] pointer-events-none z-[1]" aria-hidden="true"></div>
+<div id="hearth-embers" class="fixed inset-x-0 bottom-0 h-[45vh] overflow-hidden pointer-events-none z-[1]" aria-hidden="true"></div>
 
 <!-- Floating Liquid Glass iOS 27 Notification & Action Pill -->
 <div id="in-app-toast" class="fixed top-11 left-4 right-4 max-w-sm mx-auto z-50 pointer-events-none transition-transform duration-300 ease-out transform -translate-y-24 will-change-transform">
@@ -737,7 +911,7 @@
                 <!-- Target Temperature Stepper & Slider -->
                 <div class="space-y-2">
                     <div class="flex items-center justify-between">
-                        <label class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">TARGET TEMPERATURE</label>
+                        <label id="summer-temp-label" class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">TARGET TEMPERATURE</label>
                         <span id="settings-temp-comfort-desc" class="text-[10px] text-secondary font-semibold">✨ Optimal Comfort</span>
                     </div>
                     <div class="flex items-center gap-3">
@@ -756,6 +930,84 @@
                 <button onclick="setTargetTemp(22)" id="temp-preset-btn-22" class="py-1.5 rounded-xl text-[10px] font-bold transition-all duration-200 bg-secondary/20 text-secondary border border-secondary/40 shadow-sm shadow-secondary/10 outline-none focus:outline-none">22°C</button>
                 <button onclick="setTargetTemp(24)" id="temp-preset-btn-24" class="py-1.5 rounded-xl text-[10px] font-bold transition-all duration-200 text-on-surface-variant/60 hover:text-on-surface border border-transparent outline-none focus:outline-none">24°C</button>
                 <button onclick="setTargetTemp(26)" id="temp-preset-btn-26" class="py-1.5 rounded-xl text-[10px] font-bold transition-all duration-200 text-on-surface-variant/60 hover:text-on-surface border border-transparent outline-none focus:outline-none">26°C</button>
+            </div>
+        </section>
+
+        <!-- Winter Mode -->
+        <section id="winter-card" class="liquid-glass-card p-6 space-y-4">
+            <div class="flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="winter-icon-badge" class="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 bg-white/5 border border-white/10 transition-all duration-500">
+                        <span id="winter-icon" class="material-symbols-outlined text-on-surface-variant text-lg transition-colors duration-500">ac_unit</span>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="text-[10px] text-secondary uppercase tracking-widest font-bold">Winter Mode</h2>
+                        <p id="winter-desc" class="text-xs text-on-surface-variant/70 mt-0.5">Off — arriving home offers to cool</p>
+                    </div>
+                </div>
+                <button id="winter-switch" type="button" role="switch" aria-checked="false" aria-label="Winter Mode" onclick="toggleWinterMode()" class="winter-switch"><span class="knob"></span></button>
+            </div>
+
+            <!-- Follow the calendar -->
+            <button id="winter-auto-row" type="button" onclick="toggleWinterAuto()" class="w-full flex items-center justify-between gap-3 bg-black/20 border border-white/5 rounded-2xl px-3.5 py-2.5 text-left active:scale-[0.99] transition-all">
+                <span class="flex items-center gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-on-surface-variant/80 text-base">event_repeat</span>
+                    <span class="min-w-0">
+                        <span class="block text-xs font-semibold text-on-surface">Switch with the seasons</span>
+                        <span id="winter-auto-desc" class="block text-[10px] text-on-surface-variant/60">On from November to March</span>
+                    </span>
+                </span>
+                <span id="winter-auto-switch" role="switch" aria-checked="false" class="winter-switch mini"><span class="knob"></span></span>
+            </button>
+
+            <!-- Behavior and winter temperature (shown when Winter Mode is on or follows the seasons) -->
+            <div id="winter-options">
+                <div class="space-y-4">
+                    <div class="space-y-2 pt-1">
+                        <label class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">When I arrive home</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button id="winter-behavior-heat" type="button" onclick="setWinterBehavior('heat')" class="winter-choice p-3 text-left flex flex-col items-start justify-start">
+                                <span id="winter-behavior-heat-icon" class="material-symbols-outlined text-xl text-on-surface-variant" style="font-variation-settings: 'FILL' 1;">mode_heat</span>
+                                <span class="block text-xs font-bold text-on-surface mt-1.5">Heating</span>
+                                <span class="block text-[10px] text-on-surface-variant/70 leading-snug mt-0.5">Offer to turn on the heat</span>
+                            </button>
+                            <button id="winter-behavior-silent" type="button" onclick="setWinterBehavior('silent')" class="winter-choice p-3 text-left flex flex-col items-start justify-start">
+                                <span id="winter-behavior-silent-icon" class="material-symbols-outlined text-xl text-on-surface-variant" style="font-variation-settings: 'FILL' 1;">notifications_off</span>
+                                <span class="block text-xs font-bold text-on-surface mt-1.5">No notification</span>
+                                <span class="block text-[10px] text-on-surface-variant/70 leading-snug mt-0.5">Stay quiet on arrival</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Winter temperature (Heating only) -->
+                    <div id="winter-temp-block" class="space-y-2 pt-3 border-t border-white/5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">Winter temperature</label>
+                            <span class="flex items-center gap-2">
+                                <span id="winter-temp-desc" class="text-[10px] font-semibold" style="color: #ffb07a;">☕ Cozy</span>
+                                <span id="winter-lbl-temp" class="text-xs font-bold font-mono tracking-wider" style="color: #ffb07a;">24°C</span>
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <button onclick="stepWinterTemp(-1)" class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-on-surface font-bold text-sm flex items-center justify-center transition-all shrink-0" title="Decrease 1°C">-</button>
+                            <div class="flex-1 relative flex items-center">
+                                <input id="slider-winter-temp" type="range" min="16" max="30" step="1" value="24" oninput="setWinterTemp(parseInt(this.value))" class="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer focus:outline-none" style="accent-color: #ff9a4d;"/>
+                            </div>
+                            <button onclick="stepWinterTemp(1)" class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-on-surface font-bold text-sm flex items-center justify-center transition-all shrink-0" title="Increase 1°C">+</button>
+                        </div>
+                        <div class="grid grid-cols-4 gap-2 pt-1">
+                            <button onclick="setWinterTemp(22)" id="winter-preset-22" class="py-1.5 rounded-xl text-[10px] font-bold border border-transparent transition-all duration-200">22°C</button>
+                            <button onclick="setWinterTemp(24)" id="winter-preset-24" class="py-1.5 rounded-xl text-[10px] font-bold border border-transparent transition-all duration-200">24°C</button>
+                            <button onclick="setWinterTemp(26)" id="winter-preset-26" class="py-1.5 rounded-xl text-[10px] font-bold border border-transparent transition-all duration-200">26°C</button>
+                            <button onclick="setWinterTemp(28)" id="winter-preset-28" class="py-1.5 rounded-xl text-[10px] font-bold border border-transparent transition-all duration-200">28°C</button>
+                        </div>
+                    </div>
+
+                    <!-- No-notification note -->
+                    <p id="winter-silent-note" class="hidden text-[10px] text-on-surface-variant/70 leading-relaxed pt-3 border-t border-white/5">
+                        Arriving home stays silent, whatever temperature is set. The logo button and the car screen still cool at your summer temperature.
+                    </p>
+                </div>
             </div>
         </section>
 
@@ -1069,7 +1321,16 @@
             notifications: false,
             batteryOptimization: false
         },
-        cooldownRemainingSeconds: 0
+        cooldownRemainingSeconds: 0,
+        winter: {
+            active: false,
+            heating: false,
+            manual: false,
+            auto: false,
+            behavior: "heat",
+            temp: 24,
+            seasonIsWinter: [10, 11, 0, 1, 2].includes(new Date().getMonth())
+        }
     };
 
     let map = null;
@@ -1163,6 +1424,194 @@
     function stepTargetTemp(delta) {
         let newVal = Math.max(16, Math.min(30, (currentState.targetTemp || 22) + delta));
         setTargetTemp(newVal);
+    }
+
+    // ================= WINTER MODE =================
+    const WINTER_ACCENT = "#a9dcff";
+    const EMBER = "#ff9a4d";
+    let nativeColors = {};
+
+    function winterIsActive(w) { return w.auto ? !!w.seasonIsWinter : !!w.manual; }
+
+    /** Recomputes what the native side would, so the UI answers instantly before Kotlin echoes the state back. */
+    function normalizeWinter(w) {
+        const active = winterIsActive(w);
+        return { ...w, active, heating: active && w.behavior !== "silent" };
+    }
+
+    function getWinterComfortDescription(temp) {
+        if (temp <= 19) return "🧊 Takes the chill off";
+        if (temp <= 22) return "🧣 Mild warmth";
+        if (temp <= 25) return "☕ Cozy";
+        return "🔥 Toasty";
+    }
+
+    function saveWinter(patch) {
+        currentState.winter = normalizeWinter({ ...currentState.winter, ...patch });
+        const w = currentState.winter;
+        renderWinterUI();
+        applyWinterTheme();
+        if (window.AndroidBridge && window.AndroidBridge.saveWinterSettings) {
+            window.AndroidBridge.saveWinterSettings(!!w.manual, !!w.auto, w.behavior, w.temp);
+        }
+        if (window.AndroidBridge && window.AndroidBridge.performHapticFeedback) {
+            window.AndroidBridge.performHapticFeedback();
+        }
+    }
+
+    function toggleWinterMode() {
+        const turningOn = !currentState.winter.active;
+        // A flip by hand always takes over from the calendar
+        saveWinter({ manual: turningOn, auto: false });
+        const w = currentState.winter;
+        showInAppNotification(
+            !turningOn ? "☀️ Winter Mode off — back to summer cooling"
+                : w.behavior === "silent" ? "❄️ Winter Mode on — arrivals stay quiet"
+                : `❄️ Winter Mode on — heating to ${w.temp}°C on arrival`,
+            "success");
+        logEvent("WINTER_MODE", `Winter Mode ${turningOn ? "ON" : "OFF"} (manual)`, "INFO");
+    }
+
+    function toggleWinterAuto() {
+        const w = currentState.winter;
+        // Leaving auto keeps whatever the calendar had set, so nothing jumps
+        saveWinter(w.auto ? { auto: false, manual: w.active } : { auto: true });
+        const after = currentState.winter;
+        showInAppNotification(
+            after.auto ? (after.active ? "📅 Following the seasons — winter is on" : "📅 Following the seasons — on from November")
+                : "📅 Seasons off — Winter Mode is set by hand",
+            "info");
+        logEvent("WINTER_MODE", `Switch with the seasons ${after.auto ? "ON" : "OFF"}`, "INFO");
+    }
+
+    function setWinterBehavior(behavior) {
+        if (currentState.winter.behavior === behavior) return;
+        saveWinter({ behavior });
+        logEvent("WINTER_MODE", `Winter behavior: ${behavior === "silent" ? "No notification" : "Heating"}`, "INFO");
+    }
+
+    function setWinterTemp(temp) {
+        const t = Math.max(16, Math.min(30, parseInt(temp) || 24));
+        saveWinter({ temp: t });
+    }
+
+    function stepWinterTemp(delta) {
+        setWinterTemp((currentState.winter.temp || 24) + delta);
+    }
+
+    function renderWinterUI() {
+        const w = currentState.winter;
+        const sw = document.getElementById("winter-switch");
+        if (!sw) return;
+        sw.setAttribute("aria-checked", w.active ? "true" : "false");
+        document.getElementById("winter-auto-switch").setAttribute("aria-checked", w.auto ? "true" : "false");
+
+        const autoDesc = document.getElementById("winter-auto-desc");
+        autoDesc.textContent = w.auto
+            ? (w.seasonIsWinter ? "Following the calendar — it's winter now" : "Following the calendar — on from November")
+            : "On from November to March";
+
+        const desc = document.getElementById("winter-desc");
+        if (!w.active) {
+            desc.textContent = w.auto ? "Waiting for winter — turns on in November" : "Off — arriving home offers to cool";
+        } else if (w.behavior === "silent") {
+            desc.textContent = "On — arriving home stays quiet";
+        } else {
+            desc.textContent = `On — offers heat at ${w.temp}°C when you arrive`;
+        }
+
+        const icon = document.getElementById("winter-icon");
+        const badge = document.getElementById("winter-icon-badge");
+        icon.textContent = w.heating ? "mode_heat" : "ac_unit";
+        icon.style.color = w.active ? (w.heating ? EMBER : WINTER_ACCENT) : "";
+        badge.style.background = w.active ? (w.heating ? "rgba(255,154,77,0.14)" : "rgba(169,220,255,0.14)") : "";
+        badge.style.borderColor = w.active ? (w.heating ? "rgba(255,154,77,0.4)" : "rgba(169,220,255,0.4)") : "";
+
+        // Options are worth showing whenever winter is on or on its way
+        document.getElementById("winter-options").classList.toggle("open", w.active || w.auto);
+
+        const heatBtn = document.getElementById("winter-behavior-heat");
+        const silentBtn = document.getElementById("winter-behavior-silent");
+        const isSilent = w.behavior === "silent";
+        heatBtn.classList.toggle("selected-heat", !isSilent);
+        silentBtn.classList.toggle("selected-silent", isSilent);
+        document.getElementById("winter-behavior-heat-icon").style.color = !isSilent ? EMBER : "";
+        document.getElementById("winter-behavior-silent-icon").style.color = isSilent ? WINTER_ACCENT : "";
+        heatBtn.setAttribute("aria-pressed", !isSilent);
+        silentBtn.setAttribute("aria-pressed", isSilent);
+
+        document.getElementById("winter-temp-block").classList.toggle("hidden", isSilent);
+        document.getElementById("winter-silent-note").classList.toggle("hidden", !isSilent);
+
+        document.getElementById("winter-lbl-temp").textContent = `${w.temp}°C`;
+        document.getElementById("winter-temp-desc").textContent = getWinterComfortDescription(w.temp);
+        document.getElementById("slider-winter-temp").value = w.temp;
+        [22, 24, 26, 28].forEach(p => {
+            const btn = document.getElementById(`winter-preset-${p}`);
+            if (!btn) return;
+            const on = p === w.temp;
+            btn.style.background = on ? "rgba(255,154,77,0.18)" : "";
+            btn.style.borderColor = on ? "rgba(255,154,77,0.45)" : "transparent";
+            btn.style.color = on ? "#ffb07a" : "";
+            btn.classList.toggle("text-on-surface-variant/60", !on);
+        });
+
+        const summerLabel = document.getElementById("summer-temp-label");
+        if (summerLabel) summerLabel.textContent = w.heating ? "SUMMER TEMPERATURE" : "TARGET TEMPERATURE";
+    }
+
+    function buildParticles(containerId, count, make) {
+        const box = document.getElementById(containerId);
+        if (!box || box.childElementCount) return;
+        for (let i = 0; i < count; i++) box.appendChild(make(i));
+    }
+
+    function ensureWinterParticles(withEmbers) {
+        buildParticles("winter-snow", 38, () => {
+            const f = document.createElement("span");
+            const size = 1.5 + Math.random() * 3.5;
+            const duration = 10 + Math.random() * 14;
+            f.className = "snowflake";
+            f.style.left = `${Math.random() * 100}%`;
+            f.style.width = f.style.height = `${size}px`;
+            f.style.opacity = (0.3 + Math.random() * 0.6).toFixed(2);
+            f.style.animationDuration = `${duration}s`;
+            f.style.animationDelay = `${-Math.random() * duration}s`;
+            f.style.setProperty("--drift", `${(Math.random() * 80 - 40).toFixed(0)}px`);
+            if (size < 2.5) f.style.filter = "blur(0.6px)";
+            return f;
+        });
+        if (!withEmbers) return;
+        buildParticles("hearth-embers", 14, () => {
+            const e = document.createElement("span");
+            const size = 2 + Math.random() * 2.5;
+            const duration = 3.5 + Math.random() * 4;
+            e.className = "ember";
+            e.style.left = `${20 + Math.random() * 60}%`;
+            e.style.width = e.style.height = `${size}px`;
+            e.style.animationDuration = `${duration}s`;
+            e.style.animationDelay = `${-Math.random() * duration}s`;
+            e.style.setProperty("--drift", `${(Math.random() * 60 - 30).toFixed(0)}px`);
+            return e;
+        });
+    }
+
+    /** Applies the summer (Material You) or winter palette and the snow / fireplace ambience. */
+    function applyWinterTheme() {
+        const w = currentState.winter || {};
+        const root = document.documentElement;
+        const hearth = !!(w.active && w.heating && currentState.acState === "ON");
+        if (w.active) ensureWinterParticles(hearth);
+
+        const accent = w.active ? WINTER_ACCENT : (nativeColors.secondary || "#5de6ff");
+        root.style.setProperty("--secondary", accent);
+        root.style.setProperty("--secondary-glow", hexToRgba(accent, w.active ? 0.2 : 0.16));
+        root.style.setProperty("--primary-glow", w.active
+            ? "rgba(255, 255, 255, 0.07)"
+            : hexToRgba(nativeColors.primary || "#bec6e0", 0.08));
+
+        root.classList.toggle("winter", !!w.active);
+        root.classList.toggle("hearth-lit", hearth);
     }
 
     // Load initial state
@@ -1403,6 +1852,9 @@
         } else if (type === 'warning' || type === 'error') {
             toastIcon.textContent = 'error';
             toastIcon.className = 'material-symbols-outlined text-error text-base';
+        } else if (currentState.winter && currentState.winter.heating) {
+            toastIcon.textContent = 'mode_heat';
+            toastIcon.className = 'material-symbols-outlined text-orange-300 text-base animate-pulse';
         } else {
             toastIcon.textContent = 'ac_unit';
             toastIcon.className = 'material-symbols-outlined text-secondary text-base animate-spin';
@@ -1545,6 +1997,7 @@
 
     function syncAllUICompartments() {
         const isAcOn = (currentState.acState === "ON");
+        const winter = currentState.winter || {};
 
         // 1. Top-Left Logo Icon & Unclipped Ambient Glow Aura Styling
         const logoAura = document.getElementById("logo-glow-aura");
@@ -1553,7 +2006,12 @@
         const logoPath = document.getElementById("logo-icon-path") || (logoSvg ? logoSvg.querySelector("path") : null);
 
         if (logoAura) {
-            if (isAcOn) {
+            if (winter.active && winter.heating && isAcOn) {
+                // Heating: a warm halo that flickers like a fireplace
+                logoAura.className = "absolute -inset-1 rounded-2xl bg-orange-500/30 blur-lg pointer-events-none transition-all duration-500 ember-aura";
+            } else if (winter.active && !isAcOn) {
+                logoAura.className = "absolute -inset-1 rounded-2xl bg-sky-200/20 blur-lg pointer-events-none transition-all duration-500 opacity-80";
+            } else if (isAcOn) {
                 // Gentle Soft Rose/Coral Luminous Glass Halo
                 logoAura.className = "absolute -inset-1 rounded-2xl bg-rose-500/25 blur-lg pointer-events-none transition-all duration-500 opacity-80";
             } else {
@@ -1562,7 +2020,26 @@
             }
         }
 
-        if (logoContainer && logoSvg) {
+        const paintLogo = (bg, border, fill) => {
+            logoContainer.style.setProperty("background", bg, "important");
+            logoContainer.style.setProperty("border-color", border, "important");
+            logoContainer.style.setProperty("box-shadow", "none", "important");
+            logoSvg.style.setProperty("color", fill, "important");
+            logoSvg.style.setProperty("fill", fill, "important");
+            logoSvg.style.setProperty("filter", "none", "important");
+            if (logoPath) {
+                logoPath.setAttribute("fill", fill);
+                logoPath.style.setProperty("fill", fill, "important");
+            }
+        };
+
+        if (logoContainer && logoSvg && winter.active && winter.heating && isAcOn) {
+            // Heating -> ember glass and icon (tap still turns it off)
+            paintLogo("rgba(255, 138, 61, 0.22)", "rgba(255, 160, 90, 0.55)", EMBER);
+        } else if (logoContainer && logoSvg && winter.active && !isAcOn) {
+            // Winter, AC off -> frosted glass and icy icon
+            paintLogo("rgba(169, 220, 255, 0.15)", "rgba(169, 220, 255, 0.45)", WINTER_ACCENT);
+        } else if (logoContainer && logoSvg) {
             if (isAcOn) {
                 // AC is ON -> Button action is "Turn OFF" -> Soft Pink Glass + Vibrant Neon Red/Pink Vector Icon
                 logoContainer.style.setProperty("background", "rgba(255, 80, 100, 0.22)", "important");
@@ -1610,6 +2087,9 @@
                 distMapLegend.textContent = "DIST: --";
             }
         }
+
+        // 3. Winter palette, snowfall and the fireplace glow (which follows the AC state)
+        applyWinterTheme();
     }
 
     function updateState(state) {
@@ -1624,6 +2104,7 @@
         // Apply Android dynamic system colors from Material You
         if (state.colors) {
             const root = document.documentElement;
+            nativeColors = { ...state.colors };
             for (const [key, value] of Object.entries(state.colors)) {
                 root.style.setProperty(`--${key}`, value);
             }
@@ -1652,6 +2133,11 @@
             updateTargetTempUI(state.targetTemp);
         }
 
+        if (state.winter) {
+            currentState.winter = normalizeWinter({ ...currentState.winter, ...state.winter });
+        }
+        renderWinterUI();
+
         // Radius label
         updateRadiusUI(currentState.radius);
 
@@ -1665,6 +2151,12 @@
 
         // Atomic Compartment Synchronization
         syncAllUICompartments();
+
+        // From the second frame on, theme changes fade; the saved look itself appears without a fade on launch
+        if (!document.documentElement.classList.contains("theme-ready")) {
+            requestAnimationFrame(() => requestAnimationFrame(() =>
+                document.documentElement.classList.add("theme-ready")));
+        }
 
         // Geofencing toggle status
         const cloudIcon = document.getElementById("cloud-status-icon");

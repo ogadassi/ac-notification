@@ -44,7 +44,14 @@
   4. **System Permissions**: 1-tap grants for Fine Location, Background Location ("Allow All The Time"), Notifications, and Unrestricted Battery usage.
   5. **Verification**: Live permission audit and dashboard launch.
 
-### 7. 💻 Standalone Windows PC Server Manager (`AC_Server_Manager.exe`)
+### 7. ⛄ Winter Mode
+* **Settings → Winter Mode** switches the app from summer cooling to a winter setup, by hand or automatically from November to March.
+* **When I arrive home**: *Heating* offers to turn on the heat (the AC goes to Heat at a separate winter temperature, 24°C by default), or *No notification* keeps arrivals silent. No notification always wins: no temperature setting brings the prompt back.
+* **Winter look**: icy accents, frosted glass and light snowfall; while the AC is heating, the logo glows like embers and a fireplace glow flickers at the bottom of the screen.
+* **Android Auto** shows the winter state ("Heating to 24°C", "Turn On Heat"); the switch itself stays on the phone.
+* Heating needs the PC server from this version or later: older servers always cool, and the app warns when that happens.
+
+### 8. 💻 Standalone Windows PC Server Manager (`AC_Server_Manager.exe`)
 * **Single-File Executable**: Independent executable compiled via PyInstaller (no Python runtime required).
 * **Wi-Fi AC Auto-Discovery**: Automatically scans local subnet (10.0.0.x / 192.168.x) for Midea/Electra units on port 6444.
 * **Automated Tunneling**: Integrates ngrok public gateway with 1-click endpoint URL and secret key clipboard actions.

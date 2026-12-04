@@ -1,6 +1,7 @@
 package com.example.acnotification.api
 
 import android.content.Context
+import com.example.acnotification.climate.WinterMode
 import com.example.acnotification.util.AppLogger
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -97,20 +98,22 @@ class AcApiClient(private val context: Context) {
         }
 
         val actionName = if (powerOn) "ac_on" else "ac_off"
-        val targetTemp = prefs.getInt("target_temp", 22)
+        val plan = WinterMode.plan(prefs)
+        val targetTemp = plan.targetTemp
         val userName = prefs.getString("user_name", "") ?: ""
 
         val jsonObj = JSONObject().apply {
             put("action", actionName)
             if (powerOn) {
                 put("target_temp", targetTemp)
+                put("mode", plan.mode)
                 if (userName.isNotBlank()) put("user", userName)
             }
             put("timestamp", System.currentTimeMillis())
         }
         val body = jsonObj.toString().toRequestBody("application/json".toMediaType())
 
-        AppLogger.i(TAG, "Triggering AC: POST $webhookUrl (action=$actionName, temp=$targetTemp, user=$userName)")
+        AppLogger.i(TAG, "Triggering AC: POST $webhookUrl (action=$actionName, mode=${plan.mode}, temp=$targetTemp, user=$userName)")
 
         val request = Request.Builder()
             .url(webhookUrl)
@@ -134,7 +137,14 @@ class AcApiClient(private val context: Context) {
                             .putLong(KEY_LAST_ACTION_TIME, System.currentTimeMillis())
                             .putString(KEY_REAL_AC_STATE, if (powerOn) "ON" else "OFF")
                             .apply()
-                        val msg = if (powerOn) "AC is turning on! Cooling to ${targetTemp}°C ❄️" else "AC turned off"
+                        val ignoredHeat = powerOn && WinterMode.serverIgnoredHeat(plan.mode, resp.body?.string())
+                        val msg = when {
+                            !powerOn -> "AC turned off"
+                            ignoredHeat -> "AC is on, but the PC server is too old to heat - it set Cool. Update the server."
+                            plan.heating -> "Heat is on! Warming to ${targetTemp}°C 🔥"
+                            else -> "AC is turning on! Cooling to ${targetTemp}°C ❄️"
+                        }
+                        if (ignoredHeat) AppLogger.w(TAG, "Server did not confirm Heat mode - it predates Winter Mode")
                         AppLogger.i(TAG, "Trigger success: $msg")
                         callback(Result.success(msg))
                     } else {

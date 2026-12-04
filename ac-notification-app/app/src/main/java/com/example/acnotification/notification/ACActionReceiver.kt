@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import com.example.acnotification.R
+import com.example.acnotification.climate.WinterMode
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -25,10 +26,14 @@ class ACActionReceiver : BroadcastReceiver() {
         private const val KEY_API_KEY = "api_key"
         // Separate from NotificationHelper's IDs so button feedback never replaces the arrival or already-on notice
         private const val CONFIRMATION_NOTIFICATION_ID = 1003
+        private const val HEAT_IGNORED_MESSAGE =
+            "The AC is on, but the PC server is too old to heat - it set Cool. Update the server."
     }
 
     private sealed interface CommandResult {
         data object Success : CommandResult
+        /** The AC is on, but the server is too old for Winter Mode and cooled instead of heating. */
+        data object HeatIgnored : CommandResult
         data object NotConfigured : CommandResult
         data class ServerError(val code: Int) : CommandResult
         data object Unreachable : CommandResult
@@ -59,11 +64,16 @@ class ACActionReceiver : BroadcastReceiver() {
             return
         }
 
-        showConfirmation(context, "Turning on AC...")
+        val plan = WinterMode.plan(prefs)
+        showConfirmation(context, if (plan.heating) "Turning on the heat..." else "Turning on AC...")
         runAsync {
-            val targetTemp = prefs.getInt("target_temp", 22)
             when (val result = sendAcCommand(prefs, powerOn = true)) {
-                CommandResult.Success -> showConfirmation(context, "AC is turning on! Cooling to ${targetTemp}°C")
+                CommandResult.Success -> showConfirmation(
+                    context,
+                    if (plan.heating) "Heat is on! Warming to ${plan.targetTemp}°C"
+                    else "AC is turning on! Cooling to ${plan.targetTemp}°C"
+                )
+                CommandResult.HeatIgnored -> showConfirmation(context, HEAT_IGNORED_MESSAGE)
                 CommandResult.NotConfigured -> showConfirmation(context, "No webhook URL configured")
                 is CommandResult.ServerError -> showConfirmation(context, "Webhook returned ${result.code}")
                 CommandResult.Unreachable -> showRetryNotification(context)
@@ -98,17 +108,29 @@ class ACActionReceiver : BroadcastReceiver() {
             ReplyCommand.UNKNOWN -> respond("Sorry, I didn't catch that. Reply \"${choices[0]}\" or \"${choices[1]}\".")
             ReplyCommand.TURN_ON, ReplyCommand.TURN_OFF -> {
                 val powerOn = command == ReplyCommand.TURN_ON
-                // Answering right away also clears the reply spinner on the phone
-                respond(if (powerOn) "Turning on the AC..." else "Turning off the AC...", alert = false)
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val plan = WinterMode.plan(prefs)
+                // Answering right away also clears the reply spinner on the phone
+                respond(
+                    when {
+                        !powerOn -> "Turning off the AC..."
+                        plan.heating -> "Turning on the heat..."
+                        else -> "Turning on the AC..."
+                    },
+                    alert = false
+                )
                 runAsync {
                     val retryHint = "Reply \"${if (powerOn) "turn on" else "turn off"}\" to try again."
                     when (val result = sendAcCommand(prefs, powerOn)) {
                         CommandResult.Success -> respond(
-                            if (powerOn) "Done - the AC is on, cooling to ${prefs.getInt("target_temp", 22)}°C."
-                            else "Done - the AC is off.",
+                            when {
+                                !powerOn -> "Done - the AC is off."
+                                plan.heating -> "Done - the heat is on, warming to ${plan.targetTemp}°C."
+                                else -> "Done - the AC is on, cooling to ${plan.targetTemp}°C."
+                            },
                             timeoutMs = 60_000
                         )
+                        CommandResult.HeatIgnored -> respond(HEAT_IGNORED_MESSAGE, timeoutMs = 60_000)
                         CommandResult.NotConfigured -> respond("No AC server is set up in the app yet.")
                         is CommandResult.ServerError -> respond("The AC server returned an error (${result.code}). $retryHint")
                         CommandResult.Unreachable -> respond("Couldn't reach the AC server. $retryHint")
@@ -135,11 +157,13 @@ class ACActionReceiver : BroadcastReceiver() {
         if (url.isBlank()) return CommandResult.NotConfigured
         val apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
         val userName = prefs.getString("user_name", "") ?: ""
+        val plan = WinterMode.plan(prefs)
 
         val payload = org.json.JSONObject().apply {
             put("action", if (powerOn) "ac_on" else "ac_off")
             if (powerOn) {
-                put("target_temp", prefs.getInt("target_temp", 22))
+                put("target_temp", plan.targetTemp)
+                put("mode", plan.mode)
                 if (userName.isNotBlank()) put("user", userName)
             }
             put("timestamp", System.currentTimeMillis())
@@ -159,7 +183,12 @@ class ACActionReceiver : BroadcastReceiver() {
                     // The arrival cooldown only starts when the AC was turned on
                     if (powerOn) editor.putLong("last_action_time", System.currentTimeMillis())
                     editor.apply()
-                    CommandResult.Success
+                    if (powerOn && WinterMode.serverIgnoredHeat(plan.mode, response.body?.string())) {
+                        Log.w(TAG, "Server did not confirm Heat mode - it predates Winter Mode")
+                        CommandResult.HeatIgnored
+                    } else {
+                        CommandResult.Success
+                    }
                 } else {
                     Log.e(TAG, "Webhook error: ${response.code}")
                     CommandResult.ServerError(response.code)

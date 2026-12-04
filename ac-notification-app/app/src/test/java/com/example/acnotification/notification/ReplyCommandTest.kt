@@ -12,7 +12,8 @@ class ReplyCommandTest {
     @Test
     fun affirmativeRepliesTurnOn() = assertParses(
         ReplyCommand.TURN_ON,
-        "Turn on", "yes", "Yes please.", "OK", "turn it on", "Turn on AC", "כן", "תדליק את המזגן"
+        "Turn on", "yes", "Yes please.", "OK", "turn it on", "Turn on AC", "כן", "תדליק את המזגן",
+        "Turn on heat", "heat", "warm it up", "תחמם"
     )
 
     @Test
