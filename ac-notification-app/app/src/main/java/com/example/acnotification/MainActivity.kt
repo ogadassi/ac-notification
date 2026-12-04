@@ -53,6 +53,53 @@ class MainActivity : ComponentActivity() {
 
     private var realACState = "OFF"
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    // Phone tilt for the Winter Mode snow: on only while the page asks for it and the app is in front
+    private var gravityWanted = false
+    private var inForeground = false // own flag: Lifecycle only reports RESUMED after onResume returns
+    private var gravityRegistered = false
+    private var lastGravityPush = 0L
+    private val gravityListener = object : android.hardware.SensorEventListener {
+        override fun onSensorChanged(event: android.hardware.SensorEvent) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastGravityPush < 33) return // ~30 updates a second is plenty for snow
+            lastGravityPush = now
+            val x = event.values[0]
+            val y = event.values[1]
+            // Sensor axes follow the phone; turn them into screen axes for the current rotation
+            val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display?.rotation ?: 0
+                else @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation
+            val (sx, sy) = when (rotation) {
+                android.view.Surface.ROTATION_90 -> -y to x
+                android.view.Surface.ROTATION_180 -> -x to -y
+                android.view.Surface.ROTATION_270 -> y to -x
+                else -> x to y
+            }
+            // The sensor reports the push against gravity; the pull, in page coordinates (y down), is (-sx, sy)
+            val gx = -sx / android.hardware.SensorManager.GRAVITY_EARTH
+            val gy = sy / android.hardware.SensorManager.GRAVITY_EARTH
+            mainWebView?.evaluateJavascript(
+                String.format(java.util.Locale.US, "window.onDeviceGravity&&window.onDeviceGravity(%.3f,%.3f)", gx, gy),
+                null
+            )
+        }
+
+        override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
+    }
+
+    private fun updateGravitySensor() {
+        val sensors = getSystemService(android.hardware.SensorManager::class.java) ?: return
+        val shouldListen = gravityWanted && inForeground
+        if (shouldListen && !gravityRegistered) {
+            val sensor = sensors.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY)
+                ?: sensors.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+                ?: return
+            gravityRegistered = sensors.registerListener(gravityListener, sensor, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+        } else if (!shouldListen && gravityRegistered) {
+            sensors.unregisterListener(gravityListener)
+            gravityRegistered = false
+        }
+    }
     private val statusPollRunnable = object : Runnable {
         override fun run() {
             queryRealACState()
@@ -237,11 +284,15 @@ class MainActivity : ComponentActivity() {
         homeAddressName.value = geofenceManager.homeAddressName
         refreshUIState()
         handler.post(statusPollRunnable)
+        inForeground = true
+        updateGravitySensor()
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(statusPollRunnable)
+        inForeground = false
+        updateGravitySensor()
     }
 
     private fun checkPermissions() {
@@ -1024,6 +1075,15 @@ class MainActivity : ComponentActivity() {
                     .apply()
                 AppLogger.i("MainActivity", "Winter Mode saved: manual=$manualOn, auto=$auto, behavior=$cleanBehavior, temp=${cleanTemp}°C")
                 refreshUIState()
+            }
+        }
+
+        /** The Winter Mode snow asks for the phone's tilt while it is falling. */
+        @JavascriptInterface
+        fun setGravitySensor(enabled: Boolean) {
+            runOnUiThread {
+                gravityWanted = enabled
+                updateGravitySensor()
             }
         }
 
