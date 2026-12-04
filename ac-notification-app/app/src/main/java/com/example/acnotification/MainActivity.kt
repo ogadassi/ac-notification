@@ -32,6 +32,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import androidx.core.content.ContextCompat
 import com.example.acnotification.api.AcApiClient
+import com.example.acnotification.climate.WinterMode
 import com.example.acnotification.geofence.GeofenceBroadcastReceiver
 import com.example.acnotification.geofence.GeofenceManager
 import com.example.acnotification.notification.NotificationHelper
@@ -52,6 +53,53 @@ class MainActivity : ComponentActivity() {
 
     private var realACState = "OFF"
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    // Phone tilt for the Winter Mode snow: on only while the page asks for it and the app is in front
+    private var gravityWanted = false
+    private var inForeground = false // own flag: Lifecycle only reports RESUMED after onResume returns
+    private var gravityRegistered = false
+    private var lastGravityPush = 0L
+    private val gravityListener = object : android.hardware.SensorEventListener {
+        override fun onSensorChanged(event: android.hardware.SensorEvent) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastGravityPush < 33) return // ~30 updates a second is plenty for snow
+            lastGravityPush = now
+            val x = event.values[0]
+            val y = event.values[1]
+            // Sensor axes follow the phone; turn them into screen axes for the current rotation
+            val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display?.rotation ?: 0
+                else @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation
+            val (sx, sy) = when (rotation) {
+                android.view.Surface.ROTATION_90 -> -y to x
+                android.view.Surface.ROTATION_180 -> -x to -y
+                android.view.Surface.ROTATION_270 -> y to -x
+                else -> x to y
+            }
+            // The sensor reports the push against gravity; the pull, in page coordinates (y down), is (-sx, sy)
+            val gx = -sx / android.hardware.SensorManager.GRAVITY_EARTH
+            val gy = sy / android.hardware.SensorManager.GRAVITY_EARTH
+            mainWebView?.evaluateJavascript(
+                String.format(java.util.Locale.US, "window.onDeviceGravity&&window.onDeviceGravity(%.3f,%.3f)", gx, gy),
+                null
+            )
+        }
+
+        override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
+    }
+
+    private fun updateGravitySensor() {
+        val sensors = getSystemService(android.hardware.SensorManager::class.java) ?: return
+        val shouldListen = gravityWanted && inForeground
+        if (shouldListen && !gravityRegistered) {
+            val sensor = sensors.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY)
+                ?: sensors.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+                ?: return
+            gravityRegistered = sensors.registerListener(gravityListener, sensor, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+        } else if (!shouldListen && gravityRegistered) {
+            sensors.unregisterListener(gravityListener)
+            gravityRegistered = false
+        }
+    }
     private val statusPollRunnable = object : Runnable {
         override fun run() {
             queryRealACState()
@@ -236,11 +284,15 @@ class MainActivity : ComponentActivity() {
         homeAddressName.value = geofenceManager.homeAddressName
         refreshUIState()
         handler.post(statusPollRunnable)
+        inForeground = true
+        updateGravitySensor()
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(statusPollRunnable)
+        inForeground = false
+        updateGravitySensor()
     }
 
     private fun checkPermissions() {
@@ -448,6 +500,11 @@ class MainActivity : ComponentActivity() {
 
         AppLogger.i("MainActivity", "Refresh Proximity Audit: Distance=${currentDistanceMeters.toInt()}m, Geofence Radius=${radius}m")
         if (currentDistanceMeters > radius) return
+        val prefs = getSharedPreferences("ac_notification_prefs", Context.MODE_PRIVATE)
+        if (!WinterMode.plan(prefs).notifyOnArrival) {
+            AppLogger.i("MainActivity", "Pull-To-Refresh Proximity Trigger: inside radius, but Winter Mode is set to No notification.")
+            return
+        }
 
         // Same status endpoint and ac_on field the geofence receiver relies on
         AcApiClient(this).fetchStatus { result ->
@@ -461,6 +518,20 @@ class MainActivity : ComponentActivity() {
             }.onFailure { e ->
                 AppLogger.w("MainActivity", "Proximity server audit error: ${e.message}")
             }
+        }
+    }
+
+    /** Winter Mode settings plus whether it is in effect right now (auto mode follows the calendar). */
+    private fun winterStateJson(prefs: android.content.SharedPreferences): org.json.JSONObject {
+        val plan = WinterMode.plan(prefs)
+        return org.json.JSONObject().apply {
+            put("active", plan.winter)
+            put("heating", plan.heating)
+            put("manual", prefs.getBoolean(WinterMode.KEY_ENABLED, false))
+            put("auto", prefs.getBoolean(WinterMode.KEY_AUTO, false))
+            put("behavior", plan.behavior)
+            put("temp", prefs.getInt(WinterMode.KEY_TEMP, WinterMode.DEFAULT_WINTER_TEMP))
+            put("seasonIsWinter", WinterMode.isWinterMonth(java.time.LocalDate.now().monthValue))
         }
     }
 
@@ -504,6 +575,7 @@ class MainActivity : ComponentActivity() {
             put("geofenceActive", geofenceActiveVal)
             put("targetTemp", targetTemp)
             put("userName", userName)
+            put("winter", winterStateJson(prefs))
             put("permissions", org.json.JSONObject().apply {
                 put("location", locationPermissionGranted.value)
                 put("backgroundLocation", backgroundLocationGranted.value)
@@ -563,6 +635,7 @@ class MainActivity : ComponentActivity() {
                 put("hasCompletedOnboarding", hasCompletedOnboarding)
                 put("targetTemp", targetTemp)
                 put("userName", userName)
+                put("winter", winterStateJson(prefs))
                 put("permissions", org.json.JSONObject().apply {
                     put("location", locationPermissionGranted.value)
                     put("backgroundLocation", backgroundLocationGranted.value)
@@ -613,6 +686,14 @@ class MainActivity : ComponentActivity() {
             val prefs = getSharedPreferences("ac_notification_prefs", Context.MODE_PRIVATE)
             prefs.edit().putBoolean("has_completed_onboarding", completed).apply()
             AppLogger.i("MainActivity", "Onboarding completed saved: $completed")
+        }
+
+        /** The installed app's version name (e.g. "2.6.2"), so the page can tell when a newer release exists. */
+        @JavascriptInterface
+        fun getAppVersion(): String = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+        } catch (e: Exception) {
+            ""
         }
 
         @JavascriptInterface
@@ -787,10 +868,11 @@ class MainActivity : ComponentActivity() {
                     return@runOnUiThread
                 }
 
-                mainWebView?.evaluateJavascript("showInAppNotification('❄️ Turning on AC...', 'info')", null)
-
-                val targetTemp = prefs.getInt("target_temp", 22)
+                val plan = WinterMode.plan(prefs)
+                val targetTemp = plan.targetTemp
                 val userName = prefs.getString("user_name", "") ?: ""
+                val startMsg = if (plan.heating) "🔥 Turning on the heat..." else "❄️ Turning on AC..."
+                mainWebView?.evaluateJavascript("showInAppNotification('$startMsg', 'info')", null)
 
                 Thread {
                     try {
@@ -798,6 +880,7 @@ class MainActivity : ComponentActivity() {
                         val jsonBody = org.json.JSONObject().apply {
                             put("action", "ac_on")
                             put("target_temp", targetTemp)
+                            put("mode", plan.mode)
                             if (userName.isNotBlank()) put("user", userName)
                             put("timestamp", System.currentTimeMillis())
                         }.toString()
@@ -816,8 +899,15 @@ class MainActivity : ComponentActivity() {
                                 prefs.edit().putLong("last_action_time", System.currentTimeMillis()).apply()
                                 prefs.edit().putString("real_ac_state", "ON").apply()
                                 realACState = "ON"
+                                val ignoredHeat = WinterMode.serverIgnoredHeat(plan.mode, resp.body?.string())
+                                if (ignoredHeat) AppLogger.w("MainActivity", "Server did not confirm Heat mode - it predates Winter Mode")
+                                val doneMsg = when {
+                                    ignoredHeat -> "⚠️ AC is on, but the PC server is too old to heat - it set Cool"
+                                    plan.heating -> "✅ Heat is on, warming to ${targetTemp}°C! 🔥"
+                                    else -> "✅ AC is turning on to ${targetTemp}°C! ❄️"
+                                }
                                 runOnUiThread {
-                                    mainWebView?.evaluateJavascript("showInAppNotification('✅ AC is turning on to ${targetTemp}°C! ❄️', 'success')", null)
+                                    mainWebView?.evaluateJavascript("showInAppNotification('$doneMsg', '${if (ignoredHeat) "warning" else "success"}')", null)
                                     refreshUIState()
                                 }
                             } else {
@@ -977,6 +1067,31 @@ class MainActivity : ComponentActivity() {
                 prefs.edit().putInt("target_temp", targetTemp).apply()
                 AppLogger.i("MainActivity", "Target temperature updated via Web UI: ${targetTemp}°C")
                 refreshUIState()
+            }
+        }
+
+        @JavascriptInterface
+        fun saveWinterSettings(manualOn: Boolean, auto: Boolean, behavior: String, winterTemp: Int) {
+            runOnUiThread {
+                val cleanBehavior = if (behavior == WinterMode.BEHAVIOR_SILENT) WinterMode.BEHAVIOR_SILENT else WinterMode.BEHAVIOR_HEAT
+                val cleanTemp = winterTemp.coerceIn(WinterMode.MIN_TEMP, WinterMode.MAX_TEMP)
+                getSharedPreferences("ac_notification_prefs", Context.MODE_PRIVATE).edit()
+                    .putBoolean(WinterMode.KEY_ENABLED, manualOn)
+                    .putBoolean(WinterMode.KEY_AUTO, auto)
+                    .putString(WinterMode.KEY_BEHAVIOR, cleanBehavior)
+                    .putInt(WinterMode.KEY_TEMP, cleanTemp)
+                    .apply()
+                AppLogger.i("MainActivity", "Winter Mode saved: manual=$manualOn, auto=$auto, behavior=$cleanBehavior, temp=${cleanTemp}°C")
+                refreshUIState()
+            }
+        }
+
+        /** The Winter Mode snow asks for the phone's tilt while it is falling. */
+        @JavascriptInterface
+        fun setGravitySensor(enabled: Boolean) {
+            runOnUiThread {
+                gravityWanted = enabled
+                updateGravitySensor()
             }
         }
 

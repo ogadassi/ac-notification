@@ -354,6 +354,191 @@
                         opacity 0.35s ease,
                         transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
         }
+
+        /* ============ WINTER MODE ============ */
+        /* Registered so the accent and glows fade between summer and winter instead of snapping */
+        @property --secondary { syntax: '<color>'; inherits: true; initial-value: #5de6ff; }
+        @property --secondary-glow { syntax: '<color>'; inherits: true; initial-value: rgba(93, 230, 255, 0.16); }
+        @property --primary-glow { syntax: '<color>'; inherits: true; initial-value: rgba(190, 198, 224, 0.08); }
+        /* theme-ready is added after the first state arrives, so a restart opens straight in the saved look */
+
+        /* Frost on the glass: ice crystals creep in from each card's edges and the glass blurs more */
+        @property --frost-clear { syntax: '<percentage>'; inherits: true; initial-value: 100%; }
+        html.theme-ready { transition: --secondary 0.9s ease, --secondary-glow 0.9s ease, --primary-glow 0.9s ease, --frost-clear 2.2s cubic-bezier(0.22, 1, 0.36, 1); }
+        html.winter { --frost-clear: 50%; }
+        html.winter .liquid-glass-card {
+            position: relative;
+            background: rgba(225, 240, 255, 0.07) !important;
+            backdrop-filter: blur(28px) saturate(1.15) brightness(1.05) !important;
+            -webkit-backdrop-filter: blur(28px) saturate(1.15) brightness(1.05) !important;
+            border-color: rgba(210, 236, 255, 0.28) !important;
+            box-shadow:
+                inset 0 1px 1px 0 rgba(235, 246, 255, 0.55),
+                inset 0 0 22px 0 rgba(200, 230, 255, 0.10),
+                inset 0 -22px 32px -26px rgba(169, 220, 255, 0.25) !important;
+        }
+        /* Fine rime speckle plus long crystal streaks, masked to the edges */
+        .liquid-glass-card::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0;
+            transition: opacity 1.6s ease;
+            /* --frost-img is drawn once by prepareFrost(); a ready-made picture keeps the creeping mask cheap */
+            background-image:
+                var(--frost-img, none),
+                linear-gradient(180deg, rgba(230, 244, 255, 0.10), rgba(230, 244, 255, 0.02) 45%, rgba(230, 244, 255, 0.07));
+            background-size: 420px 420px, auto;
+            -webkit-mask-image: radial-gradient(ellipse 72% 78% at 50% 50%, transparent var(--frost-clear), rgba(0, 0, 0, 0.55) calc(var(--frost-clear) + 22%), #000 100%);
+            mask-image: radial-gradient(ellipse 72% 78% at 50% 50%, transparent var(--frost-clear), rgba(0, 0, 0, 0.55) calc(var(--frost-clear) + 22%), #000 100%);
+        }
+        html.winter .liquid-glass-card::before { opacity: 0.6; }
+        /* Card contents sit above the frost so text stays crisp */
+        html.winter .liquid-glass-card > :not(.absolute):not(.fixed) { position: relative; z-index: 1; }
+        /* The small header buttons stay clear: frost there just looks like dirt */
+        #logo-btn-container::before, #cloud-status-badge::before { display: none; }
+        html.winter .liquid-glass-nav {
+            border-color: rgba(190, 228, 255, 0.4) !important;
+            box-shadow:
+                inset 0 1px 1.5px 0 rgba(235, 246, 255, 0.4),
+                0 10px 32px 0 rgba(0, 0, 0, 0.4) !important;
+        }
+
+        /* Snowfall (drawn on a canvas by the Snow script), behind the cards */
+        #winter-snow {
+            opacity: 0;
+            transition: opacity 1.4s ease;
+        }
+        html.winter #winter-snow { opacity: 1; }
+        html:not(.theme-ready) #winter-snow,
+        html:not(.theme-ready) #hearth-glow,
+        html:not(.theme-ready) #hearth-embers,
+        html:not(.theme-ready) .liquid-glass-card::before { transition: none; }
+
+        /* Hearth: a warm, flickering fireplace glow while the AC is heating */
+        #hearth-glow {
+            background:
+                radial-gradient(ellipse 75% 55% at 50% 100%, rgba(255, 138, 61, 0.30) 0%, rgba(255, 94, 58, 0.12) 45%, transparent 75%),
+                radial-gradient(ellipse 40% 30% at 50% 100%, rgba(255, 196, 110, 0.22) 0%, transparent 70%);
+            transform-origin: 50% 100%;
+            opacity: 0;
+            transition: opacity 1.6s ease;
+        }
+        html.hearth-lit #hearth-glow {
+            opacity: 1;
+            animation: hearth-flicker 3.4s ease-in-out infinite;
+        }
+        @keyframes hearth-flicker {
+            0%, 100% { transform: scaleY(1); filter: brightness(1); }
+            18% { transform: scaleY(1.05); filter: brightness(1.18); }
+            37% { transform: scaleY(0.97); filter: brightness(0.9); }
+            58% { transform: scaleY(1.03); filter: brightness(1.12); }
+            79% { transform: scaleY(0.99); filter: brightness(0.96); }
+        }
+        #hearth-embers {
+            opacity: 0;
+            transition: opacity 1.6s ease;
+        }
+        html.hearth-lit #hearth-embers { opacity: 1; }
+        .ember {
+            position: absolute;
+            bottom: -8px;
+            border-radius: 50%;
+            background: #ffb26b;
+            box-shadow: 0 0 8px 2px rgba(255, 138, 61, 0.7);
+            animation: ember-rise ease-out infinite;
+            animation-play-state: paused;
+            will-change: transform, opacity;
+        }
+        html.hearth-lit .ember { animation-play-state: running; }
+        @keyframes ember-rise {
+            0% { transform: translate3d(0, 0, 0) scale(1); opacity: 0; }
+            12% { opacity: 1; }
+            100% { transform: translate3d(var(--drift), -38vh, 0) scale(0.3); opacity: 0; }
+        }
+
+        /* Logo halo flickers like a fire while heating */
+        .ember-aura {
+            animation: ember-aura 2.6s ease-in-out infinite;
+        }
+        @keyframes ember-aura {
+            0%, 100% { opacity: 0.75; transform: scale(1); }
+            30% { opacity: 1; transform: scale(1.12); }
+            55% { opacity: 0.65; transform: scale(0.96); }
+            80% { opacity: 0.95; transform: scale(1.06); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .ember, #winter-snow { display: none; }
+            html.hearth-lit #hearth-glow, .ember-aura { animation: none; }
+        }
+
+        /* Winter Mode switches */
+        .winter-switch {
+            position: relative;
+            width: 46px;
+            height: 26px;
+            flex-shrink: 0;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            transition: background 0.4s ease, border-color 0.4s ease;
+        }
+        .winter-switch .knob {
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #cfd8e6;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+            transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), background 0.4s ease;
+        }
+        .winter-switch[aria-checked="true"] {
+            background: rgba(169, 220, 255, 0.3);
+            border-color: rgba(169, 220, 255, 0.6);
+        }
+        .winter-switch[aria-checked="true"] .knob {
+            transform: translateX(20px);
+            background: #ffffff;
+        }
+        .winter-switch.mini { width: 36px; height: 20px; }
+        .winter-switch.mini .knob { width: 14px; height: 14px; }
+        .winter-switch.mini[aria-checked="true"] .knob { transform: translateX(16px); }
+
+        #winter-options {
+            display: grid;
+            grid-template-rows: 0fr;
+            opacity: 0;
+            transition: grid-template-rows 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease;
+        }
+        #winter-options.open {
+            grid-template-rows: 1fr;
+            opacity: 1;
+        }
+        #winter-options > div { overflow: hidden; min-height: 0; }
+
+        .winter-choice {
+            border-radius: 18px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            background: rgba(255, 255, 255, 0.03);
+            transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .winter-choice:active { transform: scale(0.97); }
+        .winter-choice.selected-heat {
+            background: rgba(255, 154, 77, 0.13);
+            border-color: rgba(255, 154, 77, 0.45);
+            box-shadow: 0 0 18px rgba(255, 138, 61, 0.12);
+        }
+        .winter-choice.selected-silent {
+            background: rgba(169, 220, 255, 0.12);
+            border-color: rgba(169, 220, 255, 0.45);
+            box-shadow: 0 0 18px rgba(169, 220, 255, 0.1);
+        }
     </style>
     <style>
         .tab-content {
@@ -418,6 +603,11 @@
     <div class="absolute -bottom-[15%] -right-[15%] w-[55%] h-[55%] rounded-full bg-gradient-to-br from-secondary/8 to-primary/12 blur-[120px] animate-nebula" style="animation-delay: -5s;"></div>
 </div>
 
+<!-- Winter Mode ambience: snowfall, and a fireplace glow with rising embers while heating -->
+<canvas id="winter-snow" class="fixed inset-0 w-full h-full pointer-events-none z-[1]" aria-hidden="true"></canvas>
+<div id="hearth-glow" class="fixed inset-x-0 bottom-0 h-[45vh] pointer-events-none z-[1]" aria-hidden="true"></div>
+<div id="hearth-embers" class="fixed inset-x-0 bottom-0 h-[45vh] overflow-hidden pointer-events-none z-[1]" aria-hidden="true"></div>
+
 <!-- Floating Liquid Glass iOS 27 Notification & Action Pill -->
 <div id="in-app-toast" class="fixed top-11 left-4 right-4 max-w-sm mx-auto z-50 pointer-events-none transition-transform duration-300 ease-out transform -translate-y-24 will-change-transform">
     <div id="in-app-toast-card" class="liquid-glass-pill px-4 py-2.5 flex items-center justify-between pointer-events-auto">
@@ -456,6 +646,16 @@
 
 <!-- Main SPA Content Area -->
 <main class="h-full overflow-y-auto pt-8 pb-16 px-margin-mobile md:px-margin-desktop max-w-5xl mx-auto w-full relative z-10 terminal-scroll">
+
+    <!-- Update banner: shown on every tab when GitHub has a newer release than the installed app -->
+    <div id="update-banner" class="hidden max-w-md mx-auto mb-2.5 px-0.5" role="status" aria-live="polite">
+        <div class="liquid-glass-card flex items-center gap-3 rounded-[22px] py-2.5 pr-2 pl-4 border border-white/10">
+            <span class="material-symbols-outlined text-secondary text-[22px] shrink-0">system_update</span>
+            <p id="update-banner-text" class="min-w-0 flex-1 text-sm leading-snug text-on-surface"></p>
+            <button id="update-banner-go" type="button" onclick="UpdateCheck.update()" class="shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold bg-secondary text-[#04121a] active:scale-95 transition-transform">Update</button>
+            <button id="update-banner-later" type="button" onclick="UpdateCheck.later()" class="shrink-0 rounded-full px-2.5 py-1.5 text-sm text-on-surface-variant active:scale-95 transition-transform">Later</button>
+        </div>
+    </div>
 
     <!-- TAB: DASHBOARD -->
     <section id="tab-dashboard" class="tab-content active space-y-2.5 max-w-md mx-auto">
@@ -737,7 +937,7 @@
                 <!-- Target Temperature Stepper & Slider -->
                 <div class="space-y-2">
                     <div class="flex items-center justify-between">
-                        <label class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">TARGET TEMPERATURE</label>
+                        <label id="summer-temp-label" class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">TARGET TEMPERATURE</label>
                         <span id="settings-temp-comfort-desc" class="text-[10px] text-secondary font-semibold">✨ Optimal Comfort</span>
                     </div>
                     <div class="flex items-center gap-3">
@@ -756,6 +956,84 @@
                 <button onclick="setTargetTemp(22)" id="temp-preset-btn-22" class="py-1.5 rounded-xl text-[10px] font-bold transition-all duration-200 bg-secondary/20 text-secondary border border-secondary/40 shadow-sm shadow-secondary/10 outline-none focus:outline-none">22°C</button>
                 <button onclick="setTargetTemp(24)" id="temp-preset-btn-24" class="py-1.5 rounded-xl text-[10px] font-bold transition-all duration-200 text-on-surface-variant/60 hover:text-on-surface border border-transparent outline-none focus:outline-none">24°C</button>
                 <button onclick="setTargetTemp(26)" id="temp-preset-btn-26" class="py-1.5 rounded-xl text-[10px] font-bold transition-all duration-200 text-on-surface-variant/60 hover:text-on-surface border border-transparent outline-none focus:outline-none">26°C</button>
+            </div>
+        </section>
+
+        <!-- Winter Mode -->
+        <section id="winter-card" class="liquid-glass-card p-6 space-y-4">
+            <div class="flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="winter-icon-badge" class="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 bg-white/5 border border-white/10 transition-all duration-500">
+                        <span id="winter-icon" class="material-symbols-outlined text-on-surface-variant text-lg transition-colors duration-500">ac_unit</span>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="text-[10px] text-secondary uppercase tracking-widest font-bold">Winter Mode</h2>
+                        <p id="winter-desc" class="text-xs text-on-surface-variant/70 mt-0.5">Off — arriving home offers to cool</p>
+                    </div>
+                </div>
+                <button id="winter-switch" type="button" role="switch" aria-checked="false" aria-label="Winter Mode" onclick="toggleWinterMode()" class="winter-switch"><span class="knob"></span></button>
+            </div>
+
+            <!-- Follow the calendar -->
+            <button id="winter-auto-row" type="button" onclick="toggleWinterAuto()" class="w-full flex items-center justify-between gap-3 bg-black/20 border border-white/5 rounded-2xl px-3.5 py-2.5 text-left active:scale-[0.99] transition-all">
+                <span class="flex items-center gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-on-surface-variant/80 text-base">event_repeat</span>
+                    <span class="min-w-0">
+                        <span class="block text-xs font-semibold text-on-surface">Switch with the seasons</span>
+                        <span id="winter-auto-desc" class="block text-[10px] text-on-surface-variant/60">On from November to March</span>
+                    </span>
+                </span>
+                <span id="winter-auto-switch" role="switch" aria-checked="false" class="winter-switch mini"><span class="knob"></span></span>
+            </button>
+
+            <!-- Behavior and winter temperature (shown when Winter Mode is on or follows the seasons) -->
+            <div id="winter-options">
+                <div class="space-y-4">
+                    <div class="space-y-2 pt-1">
+                        <label class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">When I arrive home</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button id="winter-behavior-heat" type="button" onclick="setWinterBehavior('heat')" class="winter-choice p-3 text-left flex flex-col items-start justify-start">
+                                <span id="winter-behavior-heat-icon" class="material-symbols-outlined text-xl text-on-surface-variant" style="font-variation-settings: 'FILL' 1;">mode_heat</span>
+                                <span class="block text-xs font-bold text-on-surface mt-1.5">Heating</span>
+                                <span class="block text-[10px] text-on-surface-variant/70 leading-snug mt-0.5">Offer to turn on the heat</span>
+                            </button>
+                            <button id="winter-behavior-silent" type="button" onclick="setWinterBehavior('silent')" class="winter-choice p-3 text-left flex flex-col items-start justify-start">
+                                <span id="winter-behavior-silent-icon" class="material-symbols-outlined text-xl text-on-surface-variant" style="font-variation-settings: 'FILL' 1;">notifications_off</span>
+                                <span class="block text-xs font-bold text-on-surface mt-1.5">No notification</span>
+                                <span class="block text-[10px] text-on-surface-variant/70 leading-snug mt-0.5">Stay quiet on arrival</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Winter temperature (Heating only) -->
+                    <div id="winter-temp-block" class="space-y-2 pt-3 border-t border-white/5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">Winter temperature</label>
+                            <span class="flex items-center gap-2">
+                                <span id="winter-temp-desc" class="text-[10px] font-semibold" style="color: #ffb07a;">☕ Cozy</span>
+                                <span id="winter-lbl-temp" class="text-xs font-bold font-mono tracking-wider" style="color: #ffb07a;">24°C</span>
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <button onclick="stepWinterTemp(-1)" class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-on-surface font-bold text-sm flex items-center justify-center transition-all shrink-0" title="Decrease 1°C">-</button>
+                            <div class="flex-1 relative flex items-center">
+                                <input id="slider-winter-temp" type="range" min="16" max="30" step="1" value="24" oninput="setWinterTemp(parseInt(this.value))" class="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer focus:outline-none" style="accent-color: #ff9a4d;"/>
+                            </div>
+                            <button onclick="stepWinterTemp(1)" class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-on-surface font-bold text-sm flex items-center justify-center transition-all shrink-0" title="Increase 1°C">+</button>
+                        </div>
+                        <div class="grid grid-cols-4 gap-2 pt-1">
+                            <button onclick="setWinterTemp(22)" id="winter-preset-22" class="py-1.5 rounded-xl text-[10px] font-bold border border-transparent transition-all duration-200">22°C</button>
+                            <button onclick="setWinterTemp(24)" id="winter-preset-24" class="py-1.5 rounded-xl text-[10px] font-bold border border-transparent transition-all duration-200">24°C</button>
+                            <button onclick="setWinterTemp(26)" id="winter-preset-26" class="py-1.5 rounded-xl text-[10px] font-bold border border-transparent transition-all duration-200">26°C</button>
+                            <button onclick="setWinterTemp(28)" id="winter-preset-28" class="py-1.5 rounded-xl text-[10px] font-bold border border-transparent transition-all duration-200">28°C</button>
+                        </div>
+                    </div>
+
+                    <!-- No-notification note -->
+                    <p id="winter-silent-note" class="hidden text-[10px] text-on-surface-variant/70 leading-relaxed pt-3 border-t border-white/5">
+                        Arriving home stays silent, whatever temperature is set. The logo button and the car screen still cool at your summer temperature.
+                    </p>
+                </div>
             </div>
         </section>
 
@@ -850,7 +1128,7 @@
         <div class="pt-6 pb-12 flex flex-col items-center justify-center gap-1.5">
             <button id="btn-version-toggle" onclick="handleVersionClick()" class="text-[11px] font-mono text-on-surface-variant/50 hover:text-on-surface active:scale-95 transition-all flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-white/5 bg-white/[0.02]">
                 <span class="material-symbols-outlined text-xs text-on-surface-variant/40">terminal</span>
-                <span>AC Notification v2.1.0</span>
+                <span>AC Notification v2.6.2</span>
                 <span id="dev-mode-badge" class="hidden ml-1 px-1.5 py-0.5 text-[8px] font-bold bg-secondary/20 text-secondary border border-secondary/30 rounded-md">DEV MODE</span>
             </button>
         </div>
@@ -1069,7 +1347,16 @@
             notifications: false,
             batteryOptimization: false
         },
-        cooldownRemainingSeconds: 0
+        cooldownRemainingSeconds: 0,
+        winter: {
+            active: false,
+            heating: false,
+            manual: false,
+            auto: false,
+            behavior: "heat",
+            temp: 24,
+            seasonIsWinter: [10, 11, 0, 1, 2].includes(new Date().getMonth())
+        }
     };
 
     let map = null;
@@ -1163,6 +1450,772 @@
     function stepTargetTemp(delta) {
         let newVal = Math.max(16, Math.min(30, (currentState.targetTemp || 22) + delta));
         setTargetTemp(newVal);
+    }
+
+    // ================= WINTER MODE =================
+    const WINTER_ACCENT = "#a9dcff";
+    const EMBER = "#ff9a4d";
+    let nativeColors = {};
+
+    function winterIsActive(w) { return w.auto ? !!w.seasonIsWinter : !!w.manual; }
+
+    /** Recomputes what the native side would, so the UI answers instantly before Kotlin echoes the state back. */
+    function normalizeWinter(w) {
+        const active = winterIsActive(w);
+        return { ...w, active, heating: active && w.behavior !== "silent" };
+    }
+
+    function getWinterComfortDescription(temp) {
+        if (temp <= 19) return "🧊 Takes the chill off";
+        if (temp <= 22) return "🧣 Mild warmth";
+        if (temp <= 25) return "☕ Cozy";
+        return "🔥 Toasty";
+    }
+
+    function saveWinter(patch) {
+        currentState.winter = normalizeWinter({ ...currentState.winter, ...patch });
+        const w = currentState.winter;
+        renderWinterUI();
+        applyWinterTheme();
+        if (window.AndroidBridge && window.AndroidBridge.saveWinterSettings) {
+            window.AndroidBridge.saveWinterSettings(!!w.manual, !!w.auto, w.behavior, w.temp);
+        }
+        if (window.AndroidBridge && window.AndroidBridge.performHapticFeedback) {
+            window.AndroidBridge.performHapticFeedback();
+        }
+    }
+
+    function toggleWinterMode() {
+        const turningOn = !currentState.winter.active;
+        // A flip by hand always takes over from the calendar
+        saveWinter({ manual: turningOn, auto: false });
+        const w = currentState.winter;
+        showInAppNotification(
+            !turningOn ? "☀️ Winter Mode off — back to summer cooling"
+                : w.behavior === "silent" ? "❄️ Winter Mode on — arrivals stay quiet"
+                : `❄️ Winter Mode on — heating to ${w.temp}°C on arrival`,
+            "success");
+        logEvent("WINTER_MODE", `Winter Mode ${turningOn ? "ON" : "OFF"} (manual)`, "INFO");
+    }
+
+    function toggleWinterAuto() {
+        const w = currentState.winter;
+        // Leaving auto keeps whatever the calendar had set, so nothing jumps
+        saveWinter(w.auto ? { auto: false, manual: w.active } : { auto: true });
+        const after = currentState.winter;
+        showInAppNotification(
+            after.auto ? (after.active ? "📅 Following the seasons — winter is on" : "📅 Following the seasons — on from November")
+                : "📅 Seasons off — Winter Mode is set by hand",
+            "info");
+        logEvent("WINTER_MODE", `Switch with the seasons ${after.auto ? "ON" : "OFF"}`, "INFO");
+    }
+
+    function setWinterBehavior(behavior) {
+        if (currentState.winter.behavior === behavior) return;
+        saveWinter({ behavior });
+        logEvent("WINTER_MODE", `Winter behavior: ${behavior === "silent" ? "No notification" : "Heating"}`, "INFO");
+    }
+
+    function setWinterTemp(temp) {
+        const t = Math.max(16, Math.min(30, parseInt(temp) || 24));
+        saveWinter({ temp: t });
+    }
+
+    function stepWinterTemp(delta) {
+        setWinterTemp((currentState.winter.temp || 24) + delta);
+    }
+
+    function renderWinterUI() {
+        const w = currentState.winter;
+        const sw = document.getElementById("winter-switch");
+        if (!sw) return;
+        sw.setAttribute("aria-checked", w.active ? "true" : "false");
+        document.getElementById("winter-auto-switch").setAttribute("aria-checked", w.auto ? "true" : "false");
+
+        const autoDesc = document.getElementById("winter-auto-desc");
+        autoDesc.textContent = w.auto
+            ? (w.seasonIsWinter ? "Following the calendar — it's winter now" : "Following the calendar — on from November")
+            : "On from November to March";
+
+        const desc = document.getElementById("winter-desc");
+        if (!w.active) {
+            desc.textContent = w.auto ? "Waiting for winter — turns on in November" : "Off — arriving home offers to cool";
+        } else if (w.behavior === "silent") {
+            desc.textContent = "On — arriving home stays quiet";
+        } else {
+            desc.textContent = `On — offers heat at ${w.temp}°C when you arrive`;
+        }
+
+        const icon = document.getElementById("winter-icon");
+        const badge = document.getElementById("winter-icon-badge");
+        icon.textContent = w.heating ? "mode_heat" : "ac_unit";
+        icon.style.color = w.active ? (w.heating ? EMBER : WINTER_ACCENT) : "";
+        badge.style.background = w.active ? (w.heating ? "rgba(255,154,77,0.14)" : "rgba(169,220,255,0.14)") : "";
+        badge.style.borderColor = w.active ? (w.heating ? "rgba(255,154,77,0.4)" : "rgba(169,220,255,0.4)") : "";
+
+        // Options are worth showing whenever winter is on or on its way
+        document.getElementById("winter-options").classList.toggle("open", w.active || w.auto);
+
+        const heatBtn = document.getElementById("winter-behavior-heat");
+        const silentBtn = document.getElementById("winter-behavior-silent");
+        const isSilent = w.behavior === "silent";
+        heatBtn.classList.toggle("selected-heat", !isSilent);
+        silentBtn.classList.toggle("selected-silent", isSilent);
+        document.getElementById("winter-behavior-heat-icon").style.color = !isSilent ? EMBER : "";
+        document.getElementById("winter-behavior-silent-icon").style.color = isSilent ? WINTER_ACCENT : "";
+        heatBtn.setAttribute("aria-pressed", !isSilent);
+        silentBtn.setAttribute("aria-pressed", isSilent);
+
+        document.getElementById("winter-temp-block").classList.toggle("hidden", isSilent);
+        document.getElementById("winter-silent-note").classList.toggle("hidden", !isSilent);
+
+        document.getElementById("winter-lbl-temp").textContent = `${w.temp}°C`;
+        document.getElementById("winter-temp-desc").textContent = getWinterComfortDescription(w.temp);
+        document.getElementById("slider-winter-temp").value = w.temp;
+        [22, 24, 26, 28].forEach(p => {
+            const btn = document.getElementById(`winter-preset-${p}`);
+            if (!btn) return;
+            const on = p === w.temp;
+            btn.style.background = on ? "rgba(255,154,77,0.18)" : "";
+            btn.style.borderColor = on ? "rgba(255,154,77,0.45)" : "transparent";
+            btn.style.color = on ? "#ffb07a" : "";
+            btn.classList.toggle("text-on-surface-variant/60", !on);
+        });
+
+        const summerLabel = document.getElementById("summer-temp-label");
+        if (summerLabel) summerLabel.textContent = w.heating ? "SUMMER TEMPERATURE" : "TARGET TEMPERATURE";
+    }
+
+    function buildParticles(containerId, count, make) {
+        const box = document.getElementById(containerId);
+        if (!box || box.childElementCount) return;
+        for (let i = 0; i < count; i++) box.appendChild(make(i));
+    }
+
+    function ensureWinterParticles(withEmbers) {
+        if (!withEmbers) return;
+        buildParticles("hearth-embers", 14, () => {
+            const e = document.createElement("span");
+            const size = 2 + Math.random() * 2.5;
+            const duration = 3.5 + Math.random() * 4;
+            e.className = "ember";
+            e.style.left = `${20 + Math.random() * 60}%`;
+            e.style.width = e.style.height = `${size}px`;
+            e.style.animationDuration = `${duration}s`;
+            e.style.animationDelay = `${-Math.random() * duration}s`;
+            e.style.setProperty("--drift", `${(Math.random() * 60 - 30).toFixed(0)}px`);
+            return e;
+        });
+    }
+
+    /**
+     * Snowfall on a canvas, with snow that settles and follows the phone's tilt like a snow globe.
+     * - Three depth layers: fine distant flakes, mid flakes (these land and pile up), and a few big soft
+     *   out-of-focus flakes up close. Each flake sways on its own; gusting wind moves near flakes most.
+     * - Settled snow is a smooth drift along each screen edge (a depth every few pixels), not a pile of
+     *   particles, so it keeps the soft rounded surface of snow on a window ledge. It stays put on a gentle
+     *   tilt, slides into the corner on a steep one, and breaks off in clumps that fall to the new floor when
+     *   its edge is no longer underneath. The app feeds the tilt from the phone's gravity sensor
+     *   (window.onDeviceGravity).
+     * - While the fireplace is lit, settled snow melts (fastest near the fire) and falling flakes melt before landing.
+     */
+    const Snow = (() => {
+        const LAYERS = [
+            { share: 0.55, r: [0.5, 1.2], vy: [14, 26], alpha: [0.25, 0.55], wind: 0.35, sway: [3, 8], sprite: "sharp", lands: false },
+            { share: 0.37, r: [1.2, 2.4], vy: [30, 52], alpha: [0.55, 0.9], wind: 0.7, sway: [8, 18], sprite: "sharp", lands: true },
+            { share: 0.08, r: [3.5, 7.5], vy: [60, 95], alpha: [0.35, 0.6], wind: 1.2, sway: [14, 30], sprite: "bokeh", lands: false },
+        ];
+        const CW = 3;                           // px of edge per depth sample
+        const FLAKE_VOL = 8;                    // px² of snow a landing flake adds
+        const CLUMP_VOL = 16;                   // px² per clump when a drift breaks off
+        const MAX_AVG = 18, MAX_DEPTH = 90;     // px: a drift stops growing past this average depth; no spot gets deeper than this
+        // One edge is the floor and holds the snow, like the bottom of a snow globe. Another edge takes over only
+        // once it is clearly further underneath (past about 57°, and back below 33°), so a slow tilt never flickers
+        const FLOOR_SWITCH = 0.3;
+        const REPOSE = 38 * Math.PI / 180;      // steepest a drift's surface stands, measured against gravity
+        const LIMIT = 80 * Math.PI / 180;
+        const SLIDE_ANGLE = 28 * Math.PI / 180; // a drift holds still on a gentler tilt than this
+        const SLIDE_SPEED = 170;                // px/s a drift slides at when the phone is on its side
+        const KERNEL = [0.06, 0.12, 0.18, 0.28, 0.18, 0.12, 0.06]; // a landing spreads a little, so the surface stays smooth
+        // Shading from the surface down into the drift: many thin clipped strokes along the surface, widest
+        // first, so the light builds up smoothly toward the top with no visible bands
+        const GLOW = Array.from({ length: 12 }, (_, k) => [28 - k * 2.2, "rgba(242, 248, 255, 0.14)"]);
+        // Each edge: the way gravity must point to hold snow there (n) and the direction along it (t)
+        const EDGES = [
+            { nx: 0, ny: 1, tx: 1, ty: 0, hold: true }, // bottom
+            { nx: 0, ny: -1, tx: 1, ty: 0 },    // top
+            { nx: -1, ny: 0, tx: 0, ty: 1 },    // left
+            { nx: 1, ny: 0, tx: 0, ty: 1 },     // right
+        ];
+        let canvas, ctx, sprites, grainPattern, flakes = [], clumps = [], w = 0, h = 0, dpr = 1;
+        let active = false, rafId = 0, last = 0, time = 0, stopAt = 0, hearth = false, wantSeed = false;
+        let gx = 0, gy = 1;                     // gravity on screen (y down); straight down until the phone reports
+        const rand = (a, b) => a + Math.random() * (b - a);
+        const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+        window.onDeviceGravity = (x, y) => {
+            gx += (x - gx) * 0.35;
+            gy += (y - gy) * 0.35;
+        };
+
+        function makeSprite(kind) {
+            const size = 64, c = document.createElement("canvas");
+            c.width = c.height = size;
+            const g = c.getContext("2d"), r = size / 2;
+            const grad = g.createRadialGradient(r, r, 0, r, r, r);
+            if (kind === "bokeh") {
+                // Out of focus: soft disc with a faint brighter rim
+                grad.addColorStop(0, "rgba(255,255,255,0.55)");
+                grad.addColorStop(0.55, "rgba(240,248,255,0.45)");
+                grad.addColorStop(0.8, "rgba(235,245,255,0.30)");
+                grad.addColorStop(1, "rgba(235,245,255,0)");
+            } else {
+                grad.addColorStop(0, "rgba(255,255,255,1)");
+                grad.addColorStop(0.35, "rgba(250,252,255,0.9)");
+                grad.addColorStop(0.7, "rgba(225,240,255,0.25)");
+                grad.addColorStop(1, "rgba(225,240,255,0)");
+            }
+            g.fillStyle = grad;
+            g.fillRect(0, 0, size, size);
+            return c;
+        }
+
+        /** Fine crystalline grain for the drift's body: white specks and faint cold-blue shadows. */
+        function makeGrain() {
+            const size = 96, c = document.createElement("canvas");
+            c.width = c.height = size;
+            const g = c.getContext("2d");
+            for (let i = 0; i < 560; i++) {
+                const light = Math.random() < 0.45, s = rand(0.6, 1.4);
+                g.fillStyle = light ? `rgba(255,255,255,${rand(0.35, 0.8).toFixed(2)})` : `rgba(110,140,185,${rand(0.12, 0.3).toFixed(2)})`;
+                g.fillRect(Math.random() * size, Math.random() * size, s, s);
+            }
+            return c;
+        }
+
+        /** Direction flakes fall: along the tilt, or straight down while the phone lies flat. */
+        function fallDir() {
+            const m = Math.hypot(gx, gy);
+            const t = clamp((m - 0.15) / 0.35, 0, 1);
+            const dx = t * (m ? gx / m : 0), dy = (1 - t) + t * (m ? gy / m : 1);
+            const k = Math.hypot(dx, dy) || 1;
+            return [dx / k, dy / k];
+        }
+
+        // Edge geometry: s runs along the edge, d is the depth in from it
+        const edgeX = (e, s, d) => e.ny ? s : (e.nx < 0 ? d : w - d);
+        const edgeY = (e, s, d) => e.ny ? (e.ny > 0 ? h - d : d) : s;
+        const along = (e, x, y) => e.ny ? x : y;
+        const inward = (e, x, y) => e.ny > 0 ? h - y : e.ny < 0 ? y : e.nx < 0 ? x : w - x;
+
+        function sizeEdges() {
+            for (const e of EDGES) {
+                const len = e.ny ? w : h, N = Math.ceil(len / CW) + 1, old = e.d;
+                e.len = len;
+                e.d = new Float32Array(N);
+                // Keep the snow when the screen changes size (the keyboard opening, say)
+                if (old && old.length > 1) for (let i = 0; i < N; i++) e.d[i] = old[Math.round(i * (old.length - 1) / (N - 1))];
+                e.acc = new Float32Array(N);
+                e.spark = new Float32Array(N);
+                for (let i = 0; i < N; i++) e.spark[i] = Math.random() < 0.09 ? Math.random() * 1000 : -1;
+                e.total = 0;
+            }
+        }
+
+        function clearSnow() {
+            for (const e of EDGES) if (e.d) { e.d.fill(0); e.acc.fill(0); e.total = 0; }
+            clumps = [];
+        }
+
+        /** Add snow around s; a falling clump (force) splashes wider than a flake and ignores the size cap. */
+        function deposit(e, s, vol, force) {
+            if (!force && e.total > MAX_AVG * e.len) return;
+            const d = e.d, N = d.length, c = Math.round(s / CW), step = force ? 3 : 1;
+            for (let k = 0; k < KERNEL.length; k++) {
+                const i = clamp(c + (k - 3) * step, 0, N - 1);
+                d[i] = Math.min(MAX_DEPTH, d[i] + vol * KERNEL[k] / CW);
+            }
+            e.total += vol;
+        }
+
+        /** Try to settle something at (x, y) on whichever edge holds snow and is under it. */
+        function settle(x, y, vol, force, dx, dy) {
+            for (const e of EDGES) {
+                if (!e.hold) continue;
+                const into = inward(e, x, y);
+                if (into > MAX_DEPTH + 1) continue;
+                const s = along(e, x, y), col = clamp(Math.round(s / CW), 0, e.d.length - 1);
+                if (into <= e.d[col] + 0.5) { deposit(e, s, vol, force); return true; }
+            }
+            return false;
+        }
+
+        function spawn(layer, anywhere, dir) {
+            const f = {
+                layer, melt: 0,
+                x: Math.random() * w, y: Math.random() * h,
+                r: rand(layer.r[0], layer.r[1]),
+                vy: rand(layer.vy[0], layer.vy[1]),
+                alpha: rand(layer.alpha[0], layer.alpha[1]),
+                sway: rand(layer.sway[0], layer.sway[1]),
+                freq: rand(0.4, 1.3),
+                phase: Math.random() * Math.PI * 2,
+            };
+            if (!anywhere) {
+                // Enter from the edge the snow is falling away from
+                const [dx, dy] = dir;
+                if (Math.abs(dy) >= Math.abs(dx)) { f.y = dy > 0 ? -rand(8, 40) : h + rand(8, 40); }
+                else { f.x = dx > 0 ? -rand(8, 40) : w + rand(8, 40); }
+            }
+            return f;
+        }
+
+        function populate() {
+            // Denser on bigger screens; about 110 flakes on a phone
+            const total = Math.round(Math.min(220, Math.max(60, (w * h) / 2600)));
+            flakes = [];
+            LAYERS.forEach(layer => {
+                const count = Math.max(3, Math.round(total * layer.share));
+                for (let i = 0; i < count; i++) flakes.push(spawn(layer, true));
+            });
+        }
+
+        function resize() {
+            if (!canvas) return;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const nw = window.innerWidth, nh = window.innerHeight;
+            if (nw === w && nh === h) return;
+            w = nw; h = nh;
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            sizeEdges();
+            populate();
+        }
+
+        /** A settled layer along the bottom, gently rolling, for opening the app mid-winter. */
+        function seedGround() {
+            const e = EDGES[0], N = e.d.length, p1 = rand(0, 6), p2 = rand(0, 6);
+            for (let i = 0; i < N; i++) {
+                const x = i * CW;
+                e.d[i] = 9 + 2.6 * Math.sin(x * 0.019 + p1) + 1.6 * Math.sin(x * 0.047 + p2);
+            }
+        }
+
+        /** How close a point is to the fireplace glow at the bottom centre: 0 far away, about 1 in the flames. */
+        function warmth(x, y) {
+            const ex = (x - w / 2) / (w * 0.6), ey = (h - y) / (h * 0.5);
+            return clamp(1 - ex * ex - ey * ey, 0, 1);
+        }
+
+        function stepDrifts(dt, dx, dy) {
+            let floor = EDGES.find(e => e.hold) || EDGES[0], best = -2, under = floor;
+            for (const e of EDGES) { const gn = dx * e.nx + dy * e.ny; if (gn > best) { best = gn; under = e; } }
+            if (under !== floor && best > dx * floor.nx + dy * floor.ny + FLOOR_SWITCH) floor = under;
+            for (const e of EDGES) e.hold = e === floor;
+            for (const e of EDGES) {
+                const d = e.d, N = d.length;
+                const gn = dx * e.nx + dy * e.ny, gt = dx * e.tx + dy * e.ty;
+                if (!e.hold) {
+                    // Nothing underneath any more: the drift breaks off in clumps
+                    for (let i = 0; i < N; i++) {
+                        if (d[i] <= 0) continue;
+                        const take = Math.min(d[i], dt * (4 + d[i] * 1.3));
+                        d[i] -= take;
+                        e.acc[i] += take * CW;
+                        if (e.acc[i] >= CLUMP_VOL || (d[i] <= 0 && e.acc[i] > 2)) {
+                            if (clumps.length < 260) {
+                                const s = i * CW + rand(-1, 1), dd = d[i] * rand(0.2, 1);
+                                clumps.push({ x: edgeX(e, s, dd), y: edgeY(e, s, dd), vx: rand(-40, 40), vy: rand(-40, 40), vol: e.acc[i] });
+                            }
+                            e.acc[i] = 0;
+                        }
+                    }
+                } else {
+                    // Snow stands up to its angle of repose against gravity: on a steep tilt that leaves no level
+                    // spot, so it creeps toward the low corner; on a gentle one nothing moves
+                    const theta = Math.atan2(gt, gn);
+                    // Past the sticking angle the layer slides as a sheet toward the low corner, and fills it up
+                    // level: snow stops moving where the drift ahead is already as high as a level surface
+                    const tilt = Math.abs(theta);
+                    if (tilt > SLIDE_ANGLE) {
+                        const speed = SLIDE_SPEED * (Math.sin(tilt) - Math.sin(SLIDE_ANGLE)) / (1 - Math.sin(SLIDE_ANGLE));
+                        const frac = Math.min(0.35, speed * dt / CW), level = Math.tan(tilt) * CW;
+                        if (theta > 0) {
+                            for (let i = N - 2; i >= 0; i--) {
+                                // Never more than brings this spot halfway to level with the snow ahead (or past the
+                                // deepest snow gets), so a deep corner drift eases in instead of overshooting
+                                const m = Math.min(d[i] * frac, (level - (d[i + 1] - d[i])) * 0.25, MAX_DEPTH - d[i + 1]);
+                                if (m > 0) { d[i] -= m; d[i + 1] += m; }
+                            }
+                        } else {
+                            for (let i = 1; i < N; i++) {
+                                const m = Math.min(d[i] * frac, (level - (d[i - 1] - d[i])) * 0.25, MAX_DEPTH - d[i - 1]);
+                                if (m > 0) { d[i] -= m; d[i - 1] += m; }
+                            }
+                        }
+                    }
+                    const lo = Math.tan(clamp(theta - REPOSE, -LIMIT, LIMIT)), hi = Math.tan(clamp(theta + REPOSE, -LIMIT, LIMIT));
+                    for (let it = 0; it < 3; it++) {
+                        for (let i = 0; i < N - 1; i++) {
+                            const s = (d[i + 1] - d[i]) / CW;
+                            if (s > hi) { const m = Math.min(d[i + 1], (s - hi) * CW * 0.25); d[i + 1] -= m; d[i] += m; }
+                            else if (s < lo) { const m = Math.min(d[i], (lo - s) * CW * 0.25); d[i] -= m; d[i + 1] += m; }
+                        }
+                    }
+                    // A little settling keeps the surface soft and rounded
+                    for (let i = 0; i < N - 1; i++) { const f = (d[i] - d[i + 1]) * 0.06; d[i] -= f; d[i + 1] += f; }
+                }
+                if (hearth) {
+                    for (let i = 0; i < N; i++) {
+                        if (d[i] <= 0) continue;
+                        const s = i * CW, mid = d[i] * 0.5;
+                        d[i] = Math.max(0, d[i] - dt * (0.12 + 3.2 * warmth(edgeX(e, s, mid), edgeY(e, s, mid))));
+                    }
+                }
+                let total = 0;
+                for (let i = 0; i < N; i++) total += d[i];
+                e.total = total * CW;
+            }
+        }
+
+        function stepClumps(dt, dx, dy) {
+            for (let k = clumps.length - 1; k >= 0; k--) {
+                const c = clumps[k];
+                c.vx = (c.vx + dx * 900 * dt) * 0.99;
+                c.vy = (c.vy + dy * 900 * dt) * 0.99;
+                c.x += c.vx * dt;
+                c.y += c.vy * dt;
+                if (hearth) c.vol -= dt * 40 * warmth(c.x, c.y);
+                const gone = c.vol <= 1 || c.x < -40 || c.x > w + 40 || c.y < -40 || c.y > h + 40;
+                if (gone || settle(c.x, c.y, c.vol, true, dx, dy)) {
+                    clumps[k] = clumps[clumps.length - 1];
+                    clumps.pop();
+                }
+            }
+        }
+
+        /**
+         * Each drift is drawn like snow on a ledge: a soft curve through its depths, a cool blue body that
+         * brightens toward the surface, fine crystal grain, a crisp white rim, and now and then a glint.
+         */
+        function drawDrifts(fade) {
+            for (const e of EDGES) {
+                const d = e.d, N = d.length;
+                let max = 0;
+                for (let i = 0; i < N; i++) if (d[i] > max) max = d[i];
+                if (max < 0.4) continue;
+                const surf = new Path2D(), body = new Path2D();
+                // Only where there is snow, so no hairline runs along a bare edge
+                let i = 0;
+                while (i < N) {
+                    if (d[i] <= 0.05) { i++; continue; }
+                    const a = Math.max(0, i - 1);
+                    let b = i;
+                    while (b < N - 1 && d[b + 1] > 0.05) b++;
+                    b = Math.min(N - 1, b + 1);
+                    const X0 = edgeX(e, a * CW, d[a]), Y0 = edgeY(e, a * CW, d[a]);
+                    surf.moveTo(X0, Y0);
+                    body.moveTo(edgeX(e, a * CW, -3), edgeY(e, a * CW, -3));
+                    body.lineTo(X0, Y0);
+                    for (let j = a + 1; j < b; j++) {
+                        const cx = edgeX(e, j * CW, d[j]), cy = edgeY(e, j * CW, d[j]);
+                        const mx = (cx + edgeX(e, (j + 1) * CW, d[j + 1])) / 2, my = (cy + edgeY(e, (j + 1) * CW, d[j + 1])) / 2;
+                        surf.quadraticCurveTo(cx, cy, mx, my);
+                        body.quadraticCurveTo(cx, cy, mx, my);
+                    }
+                    const X1 = edgeX(e, b * CW, d[b]), Y1 = edgeY(e, b * CW, d[b]);
+                    surf.lineTo(X1, Y1);
+                    body.lineTo(X1, Y1);
+                    body.lineTo(edgeX(e, b * CW, -3), edgeY(e, b * CW, -3));
+                    body.closePath();
+                    i = b + 1;
+                }
+                const shade = ctx.createLinearGradient(edgeX(e, 0, 0), edgeY(e, 0, 0), edgeX(e, 0, 40), edgeY(e, 0, 40));
+                shade.addColorStop(0, "rgb(156, 184, 217)");
+                shade.addColorStop(1, "rgb(206, 224, 242)");
+
+                ctx.save();
+                ctx.globalAlpha = fade;
+                ctx.fillStyle = shade;
+                ctx.fill(body);
+                ctx.clip(body);
+                ctx.lineJoin = "round";
+                ctx.lineCap = "round";
+                for (const [lw, col] of GLOW) { ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.stroke(surf); }
+                ctx.globalAlpha = fade * 0.5;
+                ctx.fillStyle = grainPattern;
+                ctx.fill(body);
+                // Glints just under the surface
+                ctx.fillStyle = "#ffffff";
+                for (let j = 0; j < N; j++) {
+                    if (e.spark[j] < 0 || d[j] < 2.5) continue;
+                    const k = Math.sin(time * 1.3 + e.spark[j]);
+                    if (k < 0.93) continue;
+                    const s = j * CW, dd = d[j] - 1.6 - (e.spark[j] % 3);
+                    const x = edgeX(e, s, dd), y = edgeY(e, s, dd);
+                    ctx.globalAlpha = fade * (k - 0.93) / 0.07;
+                    ctx.fillRect(x - 1.6, y - 0.35, 3.2, 0.7);
+                    ctx.fillRect(x - 0.35, y - 1.6, 0.7, 3.2);
+                }
+                ctx.restore();
+
+                ctx.save();
+                ctx.globalAlpha = fade;
+                ctx.lineJoin = "round";
+                ctx.lineCap = "round";
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = "rgba(210, 230, 255, 0.05)";
+                ctx.stroke(surf);
+                ctx.lineWidth = 1.1;
+                ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+                ctx.stroke(surf);
+                ctx.restore();
+            }
+        }
+
+        function frame(now) {
+            const dt = Math.min(0.04, (now - last) / 1000 || 0.016);
+            last = now;
+            time += dt;
+            if (wantSeed && w) { seedGround(); wantSeed = false; }
+
+            const dir = fallDir(), [dx, dy] = dir, px = dy, py = -dx;
+            stepDrifts(dt, dx, dy);
+            stepClumps(dt, dx, dy);
+            // Slowly changing breeze with the odd gust
+            const breeze = 10 * Math.sin(time * 0.11) + 7 * Math.sin(time * 0.29 + 1.3) + 14 * Math.max(0, Math.sin(time * 0.07 + 4)) ** 6;
+            const fade = active ? 1 : clamp((stopAt - now) / 1600, 0, 1);
+
+            ctx.clearRect(0, 0, w, h);
+            const near = [];
+            for (let i = 0; i < flakes.length; i++) {
+                const f = flakes[i], L = f.layer;
+                const side = breeze * L.wind + Math.sin(time * f.freq + f.phase) * f.sway;
+                f.x += (dx * f.vy + px * side) * dt;
+                f.y += (dy * f.vy + py * side) * dt;
+                if (hearth) {
+                    const warm = warmth(f.x, f.y);
+                    if (warm > 0.2) f.melt += dt * warm * 1.4;
+                    if (f.melt >= 1) { flakes[i] = spawn(L, false, dir); continue; }
+                }
+                // Mid flakes land on the drift (or the bare edge) under them
+                if (L.lands && !hearth && settle(f.x, f.y, FLAKE_VOL, false, dx, dy)) { flakes[i] = spawn(L, false, dir); continue; }
+                if (f.x < -50 || f.x > w + 50 || f.y < -50 || f.y > h + 50) { flakes[i] = spawn(L, false, dir); continue; }
+                if (L.sprite === "bokeh") { near.push(f); continue; }
+                const d = f.r * 2.6;
+                ctx.globalAlpha = f.alpha * (1 - f.melt);
+                ctx.drawImage(sprites.sharp, f.x - d / 2, f.y - d / 2, d, d);
+            }
+            drawDrifts(fade);
+            for (const c of clumps) {
+                const d = Math.sqrt(c.vol / Math.PI) * 3.2;
+                ctx.globalAlpha = 0.95 * fade;
+                ctx.drawImage(sprites.sharp, c.x - d / 2, c.y - d / 2, d, d);
+            }
+            for (const f of near) {
+                const d = f.r * 2.6;
+                ctx.globalAlpha = f.alpha * (1 - f.melt);
+                ctx.drawImage(sprites.bokeh, f.x - d / 2, f.y - d / 2, d, d);
+            }
+            ctx.globalAlpha = 1;
+
+            // Keep falling while the layer fades out after Winter Mode turns off
+            if (active || now < stopAt) {
+                rafId = requestAnimationFrame(frame);
+            } else {
+                rafId = 0;
+                clearSnow();
+                ctx.clearRect(0, 0, w, h);
+            }
+        }
+
+        function start() {
+            if (rafId || document.hidden) return;
+            last = performance.now();
+            rafId = requestAnimationFrame(frame);
+        }
+
+        function setActive(on) {
+            if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) on = false;
+            if (on && !canvas) {
+                canvas = document.getElementById("winter-snow");
+                if (!canvas) return;
+                ctx = canvas.getContext("2d");
+                sprites = { sharp: makeSprite("sharp"), bokeh: makeSprite("bokeh") };
+                grainPattern = ctx.createPattern(makeGrain(), "repeat");
+                window.addEventListener("resize", resize);
+                document.addEventListener("visibilitychange", () => {
+                    if (document.hidden) { cancelAnimationFrame(rafId); rafId = 0; }
+                    else if (active) start();
+                });
+                resize();
+            }
+            if (!canvas || on === active) { if (on) start(); return; }
+            // Opening the app in winter: some snow is already on the ground
+            if (on && !document.documentElement.classList.contains("theme-ready")) wantSeed = true;
+            active = on;
+            if (window.AndroidBridge && window.AndroidBridge.setGravitySensor) window.AndroidBridge.setGravitySensor(on);
+            if (on) start(); else stopAt = performance.now() + 1600;
+        }
+
+        function setHearth(on) { hearth = on; }
+
+        return { setActive, setHearth };
+    })();
+
+    /**
+     * Offers the newest release when the installed app is older, so nobody stays on an old version.
+     * The newest release comes from GitHub (checked at most once an hour: GitHub allows 60 checks an hour
+     * without signing in), and the installed version from the app itself. Update downloads the APK in the
+     * browser; Later hides the banner for that version until the app is opened again.
+     */
+    const UpdateCheck = (() => {
+        const API = "https://api.github.com/repos/ogadassi/ac-notification/releases/latest";
+        const FALLBACK_APK = "https://github.com/ogadassi/ac-notification/releases/latest/download/ac-notification-app.apk";
+        const CACHE_KEY = "ac:latestRelease", LATER_KEY = "ac:updateLater", CACHE_MS = 60 * 60 * 1000;
+        let offered = null, checking = false;
+
+        const parse = v => String(v || "").replace(/^v/i, "").split(/[.\-+ ]/).slice(0, 3).map(n => parseInt(n, 10) || 0);
+        function isNewer(latest, installed) {
+            const a = parse(latest), b = parse(installed);
+            for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+            return false;
+        }
+
+        function installedVersion() {
+            try { return window.AndroidBridge && window.AndroidBridge.getAppVersion ? window.AndroidBridge.getAppVersion() : ""; }
+            catch (e) { return ""; }
+        }
+
+        async function latestRelease() {
+            try {
+                const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+                if (cached && Date.now() - cached.at < CACHE_MS) return cached;
+            } catch (e) { /* fall through to GitHub */ }
+            const res = await fetch(API, { headers: { Accept: "application/vnd.github+json" } });
+            if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+            const r = await res.json();
+            if (r.draft || r.prerelease || !r.tag_name) return null;
+            const apk = (r.assets || []).find(a => /\.apk$/i.test(a.name));
+            const info = { at: Date.now(), tag: r.tag_name, url: apk ? apk.browser_download_url : FALLBACK_APK };
+            try { localStorage.setItem(CACHE_KEY, JSON.stringify(info)); } catch (e) { /* storage full: check again next time */ }
+            return info;
+        }
+
+        function laterFor() {
+            try { return sessionStorage.getItem(LATER_KEY); } catch (e) { return null; }
+        }
+
+        function render(started) {
+            const banner = document.getElementById("update-banner");
+            if (!banner) return;
+            if (!offered) { banner.classList.add("hidden"); return; }
+            const version = offered.tag.replace(/^v/i, "");
+            document.getElementById("update-banner-text").innerHTML = started
+                ? "Open the downloaded file to install it. If Android asks, allow installing from your browser."
+                : `<span class="font-semibold">Version ${version} is available</span>`;
+            document.getElementById("update-banner-go").classList.toggle("hidden", started);
+            const later = document.getElementById("update-banner-later");
+            later.innerHTML = started ? '<span class="material-symbols-outlined text-[18px] align-middle">close</span>' : "Later";
+            later.setAttribute("aria-label", started ? "Close" : "Later");
+            banner.classList.remove("hidden");
+        }
+
+        async function check() {
+            const installed = installedVersion();
+            if (!installed || checking) return; // only inside the app, and only one check at a time
+            checking = true;
+            try {
+                const latest = await latestRelease();
+                const newer = latest && isNewer(latest.tag, installed) && laterFor() !== latest.tag ? latest : null;
+                if (newer && offered && offered.tag === newer.tag) return; // already showing it
+                offered = newer;
+                render(false);
+            } catch (e) {
+                // Offline or GitHub busy: say nothing and try again next time the app comes to the front
+            } finally {
+                checking = false;
+            }
+        }
+
+        function update() {
+            if (!offered) return;
+            if (window.AndroidBridge && window.AndroidBridge.openExternalUrl) window.AndroidBridge.openExternalUrl(offered.url);
+            else window.open(offered.url, "_blank");
+            render(true);
+        }
+
+        function later() {
+            if (offered) { try { sessionStorage.setItem(LATER_KEY, offered.tag); } catch (e) { /* hidden until the next check */ } }
+            offered = null;
+            render(false);
+        }
+
+        document.addEventListener("DOMContentLoaded", () => setTimeout(check, 1500));
+        // Coming back to the app (after installing the update, say) checks again
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+
+        return { check, update, later, isNewer };
+    })();
+
+    /**
+     * Frost texture for the cards: fine rime speckle, ice veins and a mottled haze, made from SVG noise and
+     * flattened into one PNG the first time winter turns on. Animating a mask over live SVG filters would
+     * re-render the noise every frame.
+     */
+    let frostState = 0; // 0 not started, 1 drawing, 2 done
+    function prepareFrost() {
+        if (frostState) return;
+        frostState = 1;
+        const sources = [
+            { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='0.045' numOctaves='4' seed='21'/%3E%3CfeColorMatrix values='0 0 0 0 0.9 0 0 0 0 0.96 0 0 0 0 1 0 0 0 -7 1.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E", tile: 420 },
+            { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.03' numOctaves='4' seed='8'/%3E%3CfeColorMatrix values='0 0 0 0 0.88 0 0 0 0 0.95 0 0 0 0 1 0 0 0 2.4 -0.95'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E", tile: 420 },
+            { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.3' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0.92 0 0 0 0 0.97 0 0 0 0 1 0 0 0 7 -4.6'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E", tile: 200 },
+        ];
+        const size = 420, c = document.createElement("canvas");
+        c.width = c.height = size;
+        const g = c.getContext("2d");
+        let left = sources.length;
+        const done = () => {
+            if (--left) return;
+            try {
+                document.documentElement.style.setProperty("--frost-img", `url(${c.toDataURL("image/png")})`);
+                frostState = 2;
+            } catch (e) {
+                frostState = 0; // try again next time winter turns on
+            }
+        };
+        sources.forEach(({ src, tile }) => {
+            const img = new Image();
+            img.onload = () => {
+                for (let y = 0; y < size; y += tile) for (let x = 0; x < size; x += tile) g.drawImage(img, x, y, tile, tile);
+                done();
+            };
+            img.onerror = done;
+            img.src = src;
+        });
+    }
+
+    /** Applies the summer (Material You) or winter palette and the snow / fireplace ambience. */
+    function applyWinterTheme() {
+        const w = currentState.winter || {};
+        const root = document.documentElement;
+        const hearth = !!(w.active && w.heating && currentState.acState === "ON");
+        if (hearth) ensureWinterParticles(true);
+        if (w.active) prepareFrost();
+        Snow.setActive(!!w.active);
+        Snow.setHearth(hearth);
+
+        const accent = w.active ? WINTER_ACCENT : (nativeColors.secondary || "#5de6ff");
+        root.style.setProperty("--secondary", accent);
+        root.style.setProperty("--secondary-glow", hexToRgba(accent, w.active ? 0.2 : 0.16));
+        root.style.setProperty("--primary-glow", w.active
+            ? "rgba(255, 255, 255, 0.07)"
+            : hexToRgba(nativeColors.primary || "#bec6e0", 0.08));
+
+        root.classList.toggle("winter", !!w.active);
+        root.classList.toggle("hearth-lit", hearth);
     }
 
     // Load initial state
@@ -1403,6 +2456,9 @@
         } else if (type === 'warning' || type === 'error') {
             toastIcon.textContent = 'error';
             toastIcon.className = 'material-symbols-outlined text-error text-base';
+        } else if (currentState.winter && currentState.winter.heating) {
+            toastIcon.textContent = 'mode_heat';
+            toastIcon.className = 'material-symbols-outlined text-orange-300 text-base animate-pulse';
         } else {
             toastIcon.textContent = 'ac_unit';
             toastIcon.className = 'material-symbols-outlined text-secondary text-base animate-spin';
@@ -1545,6 +2601,7 @@
 
     function syncAllUICompartments() {
         const isAcOn = (currentState.acState === "ON");
+        const winter = currentState.winter || {};
 
         // 1. Top-Left Logo Icon & Unclipped Ambient Glow Aura Styling
         const logoAura = document.getElementById("logo-glow-aura");
@@ -1553,7 +2610,12 @@
         const logoPath = document.getElementById("logo-icon-path") || (logoSvg ? logoSvg.querySelector("path") : null);
 
         if (logoAura) {
-            if (isAcOn) {
+            if (winter.active && winter.heating && isAcOn) {
+                // Heating: a warm halo that flickers like a fireplace
+                logoAura.className = "absolute -inset-1 rounded-2xl bg-orange-500/30 blur-lg pointer-events-none transition-all duration-500 ember-aura";
+            } else if (winter.active && !isAcOn) {
+                logoAura.className = "absolute -inset-1 rounded-2xl bg-sky-200/20 blur-lg pointer-events-none transition-all duration-500 opacity-80";
+            } else if (isAcOn) {
                 // Gentle Soft Rose/Coral Luminous Glass Halo
                 logoAura.className = "absolute -inset-1 rounded-2xl bg-rose-500/25 blur-lg pointer-events-none transition-all duration-500 opacity-80";
             } else {
@@ -1562,7 +2624,26 @@
             }
         }
 
-        if (logoContainer && logoSvg) {
+        const paintLogo = (bg, border, fill) => {
+            logoContainer.style.setProperty("background", bg, "important");
+            logoContainer.style.setProperty("border-color", border, "important");
+            logoContainer.style.setProperty("box-shadow", "none", "important");
+            logoSvg.style.setProperty("color", fill, "important");
+            logoSvg.style.setProperty("fill", fill, "important");
+            logoSvg.style.setProperty("filter", "none", "important");
+            if (logoPath) {
+                logoPath.setAttribute("fill", fill);
+                logoPath.style.setProperty("fill", fill, "important");
+            }
+        };
+
+        if (logoContainer && logoSvg && winter.active && winter.heating && isAcOn) {
+            // Heating -> ember glass and icon (tap still turns it off)
+            paintLogo("rgba(255, 138, 61, 0.22)", "rgba(255, 160, 90, 0.55)", EMBER);
+        } else if (logoContainer && logoSvg && winter.active && !isAcOn) {
+            // Winter, AC off -> frosted glass and icy icon
+            paintLogo("rgba(169, 220, 255, 0.15)", "rgba(169, 220, 255, 0.45)", WINTER_ACCENT);
+        } else if (logoContainer && logoSvg) {
             if (isAcOn) {
                 // AC is ON -> Button action is "Turn OFF" -> Soft Pink Glass + Vibrant Neon Red/Pink Vector Icon
                 logoContainer.style.setProperty("background", "rgba(255, 80, 100, 0.22)", "important");
@@ -1610,6 +2691,9 @@
                 distMapLegend.textContent = "DIST: --";
             }
         }
+
+        // 3. Winter palette, snowfall and the fireplace glow (which follows the AC state)
+        applyWinterTheme();
     }
 
     function updateState(state) {
@@ -1624,6 +2708,7 @@
         // Apply Android dynamic system colors from Material You
         if (state.colors) {
             const root = document.documentElement;
+            nativeColors = { ...state.colors };
             for (const [key, value] of Object.entries(state.colors)) {
                 root.style.setProperty(`--${key}`, value);
             }
@@ -1652,6 +2737,11 @@
             updateTargetTempUI(state.targetTemp);
         }
 
+        if (state.winter) {
+            currentState.winter = normalizeWinter({ ...currentState.winter, ...state.winter });
+        }
+        renderWinterUI();
+
         // Radius label
         updateRadiusUI(currentState.radius);
 
@@ -1665,6 +2755,12 @@
 
         // Atomic Compartment Synchronization
         syncAllUICompartments();
+
+        // From the second frame on, theme changes fade; the saved look itself appears without a fade on launch
+        if (!document.documentElement.classList.contains("theme-ready")) {
+            requestAnimationFrame(() => requestAnimationFrame(() =>
+                document.documentElement.classList.add("theme-ready")));
+        }
 
         // Geofencing toggle status
         const cloudIcon = document.getElementById("cloud-status-icon");

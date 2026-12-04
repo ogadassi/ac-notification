@@ -3,6 +3,7 @@ package com.example.acnotification.geofence
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.example.acnotification.climate.WinterMode
 import com.example.acnotification.notification.NotificationHelper
 import com.example.acnotification.util.AppLogger
 import com.google.android.gms.location.Geofence
@@ -106,6 +107,12 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
      */
     private fun checkAcStateAndNotify(context: Context, ts: String) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        // Winter Mode "No notification" overrides everything else, the winter temperature included
+        if (!WinterMode.plan(prefs).notifyOnArrival) {
+            AppLogger.i(TAG, "[$ts] ⛄ Winter Mode is set to No notification — arrival stays silent")
+            return
+        }
         val webhookUrl = prefs.getString("webhook_url", null)
         val apiKey = prefs.getString("api_key", null)
 

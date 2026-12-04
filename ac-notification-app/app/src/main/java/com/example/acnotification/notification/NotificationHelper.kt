@@ -15,6 +15,7 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.example.acnotification.R
+import com.example.acnotification.climate.WinterMode
 
 object NotificationHelper {
 
@@ -31,6 +32,7 @@ object NotificationHelper {
 
     // Quick replies offered in the car conversation; each one parses to the matching ReplyCommand
     val PROMPT_CHOICES = arrayOf("Turn on AC", "Not now")
+    val HEAT_PROMPT_CHOICES = arrayOf("Turn on heat", "Not now")
     val ALREADY_ON_CHOICES = arrayOf("Turn off AC", "No thanks")
 
     /** One message in the in-car AC conversation: from the app, or the driver's own reply. */
@@ -81,15 +83,18 @@ object NotificationHelper {
     fun showACNotification(context: Context, serverReachable: Boolean) {
         createNotificationChannel(context)
 
+        val heating = WinterMode.plan(prefs(context)).heating
+        val question = if (heating) "Turn on the heat before you arrive home?" else "Turn on the AC before you arrive home?"
         val expandedBody = if (serverReachable) {
-            "Turn on the AC before you arrive home?"
+            question
         } else {
-            "Turn on the AC before you arrive home?\nAC state could not be verified - no server connection."
+            "$question\nAC state could not be verified - no server connection."
         }
 
         if (isConnectedToAndroidAuto(context)) {
             val prompt = "You're almost home! $expandedBody"
-            showConversation(context, prompt, listOf(Line(fromUser = false, text = prompt)), PROMPT_CHOICES, withPhoneButtons = true)
+            val choices = if (heating) HEAT_PROMPT_CHOICES else PROMPT_CHOICES
+            showConversation(context, prompt, listOf(Line(fromUser = false, text = prompt)), choices, withPhoneButtons = true)
             return
         }
 
@@ -103,7 +108,7 @@ object NotificationHelper {
 
         val turnOnAction = NotificationCompat.Action.Builder(
             R.drawable.ic_notification,
-            "Turn on AC",
+            turnOnLabel(context),
             yesPendingIntent
         ).build()
 
@@ -117,7 +122,7 @@ object NotificationHelper {
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(themeColor(context))
             .setContentTitle("You're almost home!")
-            .setContentText("Turn on the AC before you arrive home?")
+            .setContentText(question)
             .setStyle(bigTextStyle)
             .setContentIntent(yesPendingIntent)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -139,8 +144,14 @@ object NotificationHelper {
     fun showAlreadyCoolNotification(context: Context) {
         createNotificationChannel(context)
 
+        val body = if (WinterMode.plan(prefs(context)).heating) {
+            "Your AC is already on - enjoy the warmth."
+        } else {
+            "Your AC is already on - enjoy the cool air."
+        }
+
         if (isConnectedToAndroidAuto(context)) {
-            val prompt = "Welcome home! Your AC is already on - enjoy the cool air."
+            val prompt = "Welcome home! $body"
             showConversation(context, prompt, listOf(Line(fromUser = false, text = prompt)), ALREADY_ON_CHOICES)
             return
         }
@@ -149,13 +160,13 @@ object NotificationHelper {
 
         val bigTextStyle = NotificationCompat.BigTextStyle()
             .setBigContentTitle("Welcome home!")
-            .bigText("Your AC is already on - enjoy the cool air.")
+            .bigText(body)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(themeColor(context))
             .setContentTitle("Welcome home!")
-            .setContentText("Your AC is already on - enjoy the cool air.")
+            .setContentText(body)
             .setStyle(bigTextStyle)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -241,7 +252,7 @@ object NotificationHelper {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         if (withPhoneButtons) {
-            builder.addAction(R.drawable.ic_notification, "Turn on AC", broadcast(context, ACTION_AC_YES, 0))
+            builder.addAction(R.drawable.ic_notification, turnOnLabel(context), broadcast(context, ACTION_AC_YES, 0))
         }
         builder.addAction(replyAction)
         if (withPhoneButtons) {
@@ -267,6 +278,12 @@ object NotificationHelper {
     } catch (_: Exception) {
         false
     }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences("ac_notification_prefs", Context.MODE_PRIVATE)
+
+    private fun turnOnLabel(context: Context) =
+        if (WinterMode.plan(prefs(context)).heating) "Turn on heat" else "Turn on AC"
 
     private fun broadcast(context: Context, action: String, requestCode: Int): PendingIntent =
         PendingIntent.getBroadcast(
