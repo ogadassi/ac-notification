@@ -35,6 +35,7 @@
 ### 5. 🧭 Floating Navigation & Offline Recovery
 * **Centered Grid Layout**: Horizontally centered navigation pill responsive across all screen aspect ratios.
 * **Smart Retry on Failure**: If a webhook fails due to temporary signal loss while driving, a heads-up notification offers a 1-tap **[🔄 Retry]** button once connectivity returns.
+* **Update Prompt**: When a newer release is on GitHub, a card at the top of the app offers **Update** (downloads the new APK) or **Later**. The app checks at most once an hour.
 
 ### 6. 🚀 5-Step Guided Setup Wizard
 * **First-Run Onboarding**: Guides users through:
@@ -47,7 +48,7 @@
 ### 7. ⛄ Winter Mode
 * **Settings → Winter Mode** switches the app from summer cooling to a winter setup, by hand or automatically from November to March.
 * **When I arrive home**: *Heating* offers to turn on the heat (the AC goes to Heat at a separate winter temperature, 24°C by default), or *No notification* keeps arrivals silent. No notification always wins: no temperature setting brings the prompt back.
-* **Winter look**: icy accents, frosted glass and light snowfall; while the AC is heating, the logo glows like embers and a fireplace glow flickers at the bottom of the screen.
+* **Winter look**: icy accents, frosted glass and falling snow that settles in a soft drift at the bottom of the screen. Tilt the phone and the snow slides to the low corner, like a snow globe. While the AC is heating, the logo glows like embers, a fireplace glow flickers at the bottom and the snow near it melts.
 * **Android Auto** shows the winter state ("Heating to 24°C", "Turn On Heat"); the switch itself stays on the phone.
 * Heating needs the PC server from this version or later: older servers always cool, and the app warns when that happens.
 

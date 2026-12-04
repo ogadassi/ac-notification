@@ -688,6 +688,14 @@ class MainActivity : ComponentActivity() {
             AppLogger.i("MainActivity", "Onboarding completed saved: $completed")
         }
 
+        /** The installed app's version name (e.g. "2.6.2"), so the page can tell when a newer release exists. */
+        @JavascriptInterface
+        fun getAppVersion(): String = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+
         @JavascriptInterface
         fun openExternalUrl(url: String) {
             runOnUiThread {
