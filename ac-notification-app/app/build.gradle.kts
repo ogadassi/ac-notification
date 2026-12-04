@@ -14,8 +14,8 @@ android {
         applicationId = if (playBuild) "com.ogadassi.acnotification" else "com.example.acnotification"
         minSdk = 29
         targetSdk = 36
-        versionCode = 14
-        versionName = "2.6.1"
+        versionCode = 15
+        versionName = "2.6.2"
     }
 
     // Play builds (-Pplay) sign with the upload key from the git-ignored keystore.properties (see keystore.properties.example);
