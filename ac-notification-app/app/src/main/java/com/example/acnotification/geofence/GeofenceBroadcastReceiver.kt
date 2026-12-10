@@ -9,13 +9,9 @@ import com.example.acnotification.util.AppLogger
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofenceStatusCodes
 import com.google.android.gms.location.GeofencingEvent
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 class GeofenceBroadcastReceiver : BroadcastReceiver() {
 
@@ -23,6 +19,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         const val TAG = "GeofenceReceiver"
         const val ACTION_SIMULATE_ENTRY = "com.example.acnotification.ACTION_SIMULATE_GEOFENCE_ENTRY"
         private const val PREFS_NAME = "ac_notification_prefs"
+        private const val RETRY_DELAY_MS = 3_000L
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -100,10 +97,11 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
     }
 
     /**
-     * Calls /api/v1/ac/status on the home server.
+     * Quietly calls /api/v1/ac/status on the home server before showing anything.
      * If AC is on  → shows "welcome home, already cool" notification.
      * If AC is off → shows "turn on AC?" notification with action button.
-     * If unreachable → falls back to normal notification.
+     * If the server is on but gives no AC state → the "turn on AC?" notification, noting the state is unknown.
+     * If the server is off (checked twice) → no prompt, since its button could not work; only a silent notice.
      */
     private fun checkAcStateAndNotify(context: Context, ts: String) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -125,47 +123,37 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         // Derive base URL: strip trailing /api/v1/ac/trigger if present
         val baseUrl = webhookUrl.substringBefore("/api/v1/")
         val statusUrl = "$baseUrl/api/v1/ac/status"
-        AppLogger.i(TAG, "[$ts] 🔍 Checking AC state: GET $statusUrl")
+        AppLogger.i(TAG, "[$ts] 🔍 Quietly checking the server: GET $statusUrl")
 
-        try {
-            val client = OkHttpClient.Builder()
-                .connectTimeout(5, TimeUnit.SECONDS)
-                .readTimeout(8, TimeUnit.SECONDS)
-                .build()
+        var probe = ServerProbe.check(statusUrl, apiKey)
+        if (probe is ServerProbe.Off) {
+            // One quiet retry: a single miss can be a brief network drop on the way home
+            AppLogger.w(TAG, "[$ts] Server looks off (${probe.reason}) — checking once more in ${RETRY_DELAY_MS / 1000}s")
+            Thread.sleep(RETRY_DELAY_MS)
+            probe = ServerProbe.check(statusUrl, apiKey)
+        }
 
-            val request = Request.Builder()
-                .url(statusUrl)
-                .get()
-                .apply { 
-                    if (!apiKey.isNullOrBlank()) addHeader("X-API-Key", apiKey)
-                    addHeader("ngrok-skip-browser-warning", "true")
-                }
-                .build()
-
-            val response = client.newCall(request).execute()
-            val body = response.body?.string()
-
-            if (response.isSuccessful && body != null) {
-                val json = JSONObject(body)
-                val success = json.optBoolean("success", false)
-                val acOn = json.optBoolean("ac_on", false)
-                val source = json.optString("source", "unknown")
-                AppLogger.i(TAG, "[$ts] AC status response: success=$success, ac_on=$acOn, source=$source")
-
-                if (success && acOn) {
+        when (probe) {
+            is ServerProbe.AcState -> {
+                AppLogger.i(TAG, "[$ts] AC status response: ac_on=${probe.acOn}, source=${probe.source}")
+                NotificationHelper.clearServerOffNotice(context)
+                if (probe.acOn) {
                     AppLogger.i(TAG, "[$ts] ❄️ AC already ON → showing 'house is cool' notification")
                     NotificationHelper.showAlreadyCoolNotification(context)
                 } else {
                     AppLogger.i(TAG, "[$ts] 🔴 AC is OFF → showing 'turn on AC' notification")
                     NotificationHelper.showACNotification(context)
                 }
-            } else {
-                AppLogger.w(TAG, "[$ts] Status check HTTP ${response.code} — falling back to normal notification")
+            }
+            is ServerProbe.Unverified -> {
+                AppLogger.w(TAG, "[$ts] Server is on but gave no AC state (${probe.reason}) — prompting without it")
+                NotificationHelper.clearServerOffNotice(context)
                 NotificationHelper.showACNotification(context, serverReachable = false)
             }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "[$ts] Status check failed: ${e.message} — falling back to normal notification")
-            NotificationHelper.showACNotification(context, serverReachable = false)
+            is ServerProbe.Off -> {
+                AppLogger.w(TAG, "[$ts] 🔌 Server is off (${probe.reason}) — no Turn on AC prompt, silent notice only")
+                NotificationHelper.showServerOffNotice(context)
+            }
         }
     }
 }
