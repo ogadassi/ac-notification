@@ -35,6 +35,7 @@
 ### 5. 🧭 Floating Navigation & Offline Recovery
 * **Centered Grid Layout**: Horizontally centered navigation pill responsive across all screen aspect ratios.
 * **Smart Retry on Failure**: If a webhook fails due to temporary signal loss while driving, a heads-up notification offers a 1-tap **[🔄 Retry]** button once connectivity returns.
+* **Quiet Server Check on Arrival**: Before the arrival prompt, the app quietly checks that the PC server is on. If it isn't answering, there is no **Turn on AC** prompt (its button couldn't work); a silent "AC server is offline" notice appears instead.
 * **Update Prompt**: When a newer release is on GitHub, a card at the top of the app offers **Update** (downloads the new APK) or **Later**. The app checks at most once an hour.
 
 ### 6. 🚀 5-Step Guided Setup Wizard
