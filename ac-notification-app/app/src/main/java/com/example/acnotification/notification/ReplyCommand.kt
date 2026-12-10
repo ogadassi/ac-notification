@@ -21,7 +21,7 @@ enum class ReplyCommand {
         )
         private val ON_WORDS = words(
             "yes", "yeah", "yep", "yup", "sure", "ok", "okay", "please", "on", "do it", "go ahead",
-            "כן", "תדליק", "להדליק", "הדלק", "בטח", "יאללה", "סבבה"
+            "heat", "warm it up", "כן", "תדליק", "להדליק", "הדלק", "בטח", "יאללה", "סבבה", "תחמם", "לחמם"
         )
 
         fun parse(reply: CharSequence?): ReplyCommand {

@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.example.acnotification.R
 import com.example.acnotification.api.AcApiClient
+import com.example.acnotification.climate.WinterMode
 import com.example.acnotification.geofence.GeofenceManager
 import com.example.acnotification.util.AppLogger
 
@@ -62,13 +63,17 @@ class AcDashboardScreen(carContext: CarContext) : Screen(carContext) {
         return CarColor.createCustom(0xFF5DE6FF.toInt(), 0xFF0284C7.toInt())
     }
 
-    private fun getTargetTemperature(): Int {
-        val prefs = carContext.getSharedPreferences("ac_notification_prefs", Context.MODE_PRIVATE)
-        return prefs.getInt("target_temp", 22)
-    }
+    /** Summer cooling or Winter Mode heating, as set on the phone (the car only reflects it). */
+    private fun climatePlan(): WinterMode.Plan =
+        WinterMode.plan(carContext.getSharedPreferences("ac_notification_prefs", Context.MODE_PRIVATE))
 
-    private fun describeState(targetTemp: Int): String =
-        if (isAcOn) "Cooling to ${targetTemp}°C (Cool Mode)" else "AC is currently OFF"
+    private fun getTargetTemperature(): Int = climatePlan().targetTemp
+
+    private fun describeState(targetTemp: Int): String = when {
+        !isAcOn -> "AC is currently OFF"
+        climatePlan().heating -> "Heating to ${targetTemp}°C (Heat Mode)"
+        else -> "Cooling to ${targetTemp}°C (Cool Mode)"
+    }
 
     private fun fetchStatus() {
         if (isBusy) return
@@ -141,7 +146,8 @@ class AcDashboardScreen(carContext: CarContext) : Screen(carContext) {
         }
 
         val themeAccent = getDynamicThemeColor()
-        val targetTemp = getTargetTemperature()
+        val plan = climatePlan()
+        val targetTemp = plan.targetTemp
 
         // 1. Relevant Compartment: AC Power State
         val statusRow = Row.Builder()
@@ -157,7 +163,7 @@ class AcDashboardScreen(carContext: CarContext) : Screen(carContext) {
         // 2. Relevant Compartment: Target Preset
         val targetTempRow = Row.Builder()
             .setTitle("Target Preset")
-            .addText("${targetTemp}.0°C • Auto Fan • Cool Mode")
+            .addText("${targetTemp}.0°C • Auto Fan • ${if (plan.heating) "Heat Mode (Winter)" else "Cool Mode"}")
             .build()
 
         // 3. Relevant Compartment: Geofence Telemetry
@@ -172,7 +178,7 @@ class AcDashboardScreen(carContext: CarContext) : Screen(carContext) {
 
         // Primary Toggle Action styled with dynamic phone theme color
         val toggleAction = Action.Builder()
-            .setTitle(if (isAcOn) "Turn Off AC" else "Turn On AC ❄️")
+            .setTitle(if (isAcOn) "Turn Off AC" else if (plan.heating) "Turn On Heat 🔥" else "Turn On AC ❄️")
             .setBackgroundColor(if (isAcOn) CarColor.RED else themeAccent)
             .setOnClickListener { toggleAc() }
             .build()

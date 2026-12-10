@@ -15,12 +15,16 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.example.acnotification.R
+import com.example.acnotification.climate.WinterMode
 
 object NotificationHelper {
 
     const val CHANNEL_ID = "ac_proximity_v8"
+    const val SERVER_CHANNEL_ID = "ac_server_status"
     const val NOTIFICATION_ID = 1001
     const val NOTIFICATION_ID_COOL = 1002
+    const val NOTIFICATION_ID_SERVER_OFF = 1003
+    private const val SERVER_OFF_TIMEOUT_MS = 60 * 60 * 1000L
     const val ACTION_AC_YES = "com.example.acnotification.ACTION_AC_YES"
     const val ACTION_AC_DISMISS = "com.example.acnotification.ACTION_AC_DISMISS"
     const val ACTION_AC_REPLY = "com.example.acnotification.ACTION_AC_REPLY"
@@ -31,6 +35,7 @@ object NotificationHelper {
 
     // Quick replies offered in the car conversation; each one parses to the matching ReplyCommand
     val PROMPT_CHOICES = arrayOf("Turn on AC", "Not now")
+    val HEAT_PROMPT_CHOICES = arrayOf("Turn on heat", "Not now")
     val ALREADY_ON_CHOICES = arrayOf("Turn off AC", "No thanks")
 
     /** One message in the in-car AC conversation: from the app, or the driver's own reply. */
@@ -67,6 +72,17 @@ object NotificationHelper {
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(channel)
+
+        // Low importance: no sound, vibration or pop-up, just a line in the notification shade
+        val serverChannel = NotificationChannel(
+            SERVER_CHANNEL_ID,
+            "Server offline notices",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "A silent note when you arrive near home and the AC server is not answering"
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(serverChannel)
     }
 
     /**
@@ -81,15 +97,18 @@ object NotificationHelper {
     fun showACNotification(context: Context, serverReachable: Boolean) {
         createNotificationChannel(context)
 
+        val heating = WinterMode.plan(prefs(context)).heating
+        val question = if (heating) "Turn on the heat before you arrive home?" else "Turn on the AC before you arrive home?"
         val expandedBody = if (serverReachable) {
-            "Turn on the AC before you arrive home?"
+            question
         } else {
-            "Turn on the AC before you arrive home?\nAC state could not be verified - no server connection."
+            "$question\nCouldn't check whether the AC is already on."
         }
 
         if (isConnectedToAndroidAuto(context)) {
             val prompt = "You're almost home! $expandedBody"
-            showConversation(context, prompt, listOf(Line(fromUser = false, text = prompt)), PROMPT_CHOICES, withPhoneButtons = true)
+            val choices = if (heating) HEAT_PROMPT_CHOICES else PROMPT_CHOICES
+            showConversation(context, prompt, listOf(Line(fromUser = false, text = prompt)), choices, withPhoneButtons = true)
             return
         }
 
@@ -103,7 +122,7 @@ object NotificationHelper {
 
         val turnOnAction = NotificationCompat.Action.Builder(
             R.drawable.ic_notification,
-            "Turn on AC",
+            turnOnLabel(context),
             yesPendingIntent
         ).build()
 
@@ -117,7 +136,7 @@ object NotificationHelper {
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(themeColor(context))
             .setContentTitle("You're almost home!")
-            .setContentText("Turn on the AC before you arrive home?")
+            .setContentText(question)
             .setStyle(bigTextStyle)
             .setContentIntent(yesPendingIntent)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -139,8 +158,14 @@ object NotificationHelper {
     fun showAlreadyCoolNotification(context: Context) {
         createNotificationChannel(context)
 
+        val body = if (WinterMode.plan(prefs(context)).heating) {
+            "Your AC is already on - enjoy the warmth."
+        } else {
+            "Your AC is already on - enjoy the cool air."
+        }
+
         if (isConnectedToAndroidAuto(context)) {
-            val prompt = "Welcome home! Your AC is already on - enjoy the cool air."
+            val prompt = "Welcome home! $body"
             showConversation(context, prompt, listOf(Line(fromUser = false, text = prompt)), ALREADY_ON_CHOICES)
             return
         }
@@ -149,13 +174,13 @@ object NotificationHelper {
 
         val bigTextStyle = NotificationCompat.BigTextStyle()
             .setBigContentTitle("Welcome home!")
-            .bigText("Your AC is already on - enjoy the cool air.")
+            .bigText(body)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(themeColor(context))
             .setContentTitle("Welcome home!")
-            .setContentText("Your AC is already on - enjoy the cool air.")
+            .setContentText(body)
             .setStyle(bigTextStyle)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -167,6 +192,43 @@ object NotificationHelper {
 
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID_COOL, notification)
+    }
+
+    /**
+     * Shown on arrival instead of the Turn on AC prompt when the quiet server check found the server off,
+     * since that button could not work. Silent, opens the app when tapped, and clears itself after an hour.
+     */
+    fun showServerOffNotice(context: Context) {
+        createNotificationChannel(context)
+
+        val what = if (WinterMode.plan(prefs(context)).heating) "the heat" else "the AC"
+        val body = "You're almost home, but the server isn't answering, so $what can't be turned on from your phone."
+        val openApp = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            PendingIntent.getActivity(context, 4, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
+        val notification = NotificationCompat.Builder(context, SERVER_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(themeColor(context))
+            .setContentTitle("AC server is offline")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(openApp)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(SERVER_OFF_TIMEOUT_MS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIFICATION_ID_SERVER_OFF, notification)
+    }
+
+    /** Removes the server-offline notice once the server answers again. */
+    fun clearServerOffNotice(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID_SERVER_OFF)
     }
 
     /**
@@ -241,7 +303,7 @@ object NotificationHelper {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         if (withPhoneButtons) {
-            builder.addAction(R.drawable.ic_notification, "Turn on AC", broadcast(context, ACTION_AC_YES, 0))
+            builder.addAction(R.drawable.ic_notification, turnOnLabel(context), broadcast(context, ACTION_AC_YES, 0))
         }
         builder.addAction(replyAction)
         if (withPhoneButtons) {
@@ -267,6 +329,12 @@ object NotificationHelper {
     } catch (_: Exception) {
         false
     }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences("ac_notification_prefs", Context.MODE_PRIVATE)
+
+    private fun turnOnLabel(context: Context) =
+        if (WinterMode.plan(prefs(context)).heating) "Turn on heat" else "Turn on AC"
 
     private fun broadcast(context: Context, action: String, requestCode: Int): PendingIntent =
         PendingIntent.getBroadcast(

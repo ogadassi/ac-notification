@@ -170,7 +170,10 @@ def load_config():
 
 load_config()
 
-async def control_ac(power_state=True, target_temp=22.0):
+# Modes /trigger accepts for turning the AC on (Winter Mode sends "heat")
+TRIGGER_MODES = ("cool", "heat")
+
+async def control_ac(power_state=True, target_temp=22.0, mode="cool"):
     if not config:
         return False, "config.json is missing or invalid."
     
@@ -183,11 +186,11 @@ async def control_ac(power_state=True, target_temp=22.0):
             await device.refresh()
             device.power_state = power_state
             if power_state:
-                device.operational_mode = AC.OperationalMode.COOL
+                device.operational_mode = AC.OperationalMode.HEAT if mode == "heat" else AC.OperationalMode.COOL
                 device.target_temperature = float(target_temp)
             await device.apply()
             temp_display = int(target_temp) if float(target_temp).is_integer() else target_temp
-            msg = f"AC successfully turned on to Cool {temp_display}°C" if power_state else "AC successfully turned off"
+            msg = f"AC successfully turned on to {mode.title()} {temp_display}°C" if power_state else "AC successfully turned off"
             return True, msg
         except Exception as e:
             last_err = str(e)
@@ -405,6 +408,7 @@ def validate_trigger_payload(data):
     - Must contain 'action'.
     - 'action' must be 'ac_on' or 'ac_off'.
     - Optional 'target_temp' between 16.0 and 30.0.
+    - Optional 'mode', 'cool' (default) or 'heat'.
     - Optional 'user' string <= 50 chars.
     - 'timestamp' must be a valid integer.
     - Replay protection: 'timestamp' must be within 10 minutes of server current time.
@@ -429,6 +433,12 @@ def validate_trigger_payload(data):
                 return False, "target_temp must be between 16.0 and 30.0 degrees."
         except (ValueError, TypeError):
             return False, "target_temp must be a valid number."
+
+    # Optional mode validation
+    if "mode" in data and data.get("mode") is not None:
+        mode_val = data.get("mode")
+        if not isinstance(mode_val, str) or mode_val.lower() not in TRIGGER_MODES:
+            return False, "mode must be 'cool' or 'heat'."
 
     # Optional user validation
     user_val = data.get("user") or data.get("username")
@@ -538,11 +548,11 @@ def trigger_ac():
     action = payload.get("action")
     target_temp = float(payload.get("target_temp", 22.0))
     user = payload.get("user") or payload.get("username")
-    mode = payload.get("mode", "Cool")
+    mode = (payload.get("mode") or "cool").lower()
     power_on = (action == "ac_on")
 
     with ac_lock:
-        success, message = asyncio.run(control_ac(power_state=power_on, target_temp=target_temp))
+        success, message = asyncio.run(control_ac(power_state=power_on, target_temp=target_temp, mode=mode))
         
     if success:
         # Update cache immediately
@@ -556,13 +566,16 @@ def trigger_ac():
                 nest_broadcaster.broadcast_ac_trigger_async(
                     action=action,
                     target_temp=target_temp,
-                    mode=mode,
+                    mode=mode.title(),
                     user=user
                 )
             except Exception as e:
                 app.logger.warning(f"Failed to dispatch Nest Audio broadcast: {e}")
 
         response_data = {"success": True, "message": message, "ac_on": power_on, "target_temp": target_temp}
+        if power_on:
+            # Lets the app confirm the AC took the requested mode (older servers always cooled)
+            response_data["mode"] = mode
         if user:
             response_data["user"] = user
         return jsonify(response_data), 200
